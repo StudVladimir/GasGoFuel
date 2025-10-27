@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { View, Text, SafeAreaView, TextInput, Button, ActivityIndicator, StyleSheet, ScrollView, TouchableOpacity } from 'react-native';
+import { View, Text, SafeAreaView, TextInput, Button, ActivityIndicator, StyleSheet, Switch } from 'react-native';
+import StepsList from './components/StepsList';
 import RouteMap from './components/RouteMap';
 
 export default function App() {
@@ -11,6 +12,7 @@ export default function App() {
   const [originText, setOriginText] = useState('');
   const [destinationText, setDestinationText] = useState('');
   const [steps, setSteps] = useState<any[]>([]);
+  const [showSteps, setShowSteps] = useState(true);
 
   const baseURL = process.env.baseUrl || 'http://localhost:3000';
 
@@ -129,22 +131,12 @@ export default function App() {
             error={error}
           />
 
-          {/* Simple turn-by-turn list */}
-          <View style={{height: 200, marginTop: 8}}>
-            <Text style={{fontWeight: 'bold', marginBottom: 6}}>Steps</Text>
-            <ScrollView>
-              {steps.length === 0 ? (
-                <Text style={{color: '#666'}}>No steps available</Text>
-              ) : (
-                steps.map((s, i) => (
-                  <TouchableOpacity key={`${s.legIndex}-${s.stepIndex}`} style={{paddingVertical: 6}}>
-                    <Text>{`${i + 1}. ${formatStep(s)}`}</Text>
-                    <Text style={{color: '#666', fontSize: 12}}>{`${Math.round(s.distance)} m · ${Math.round(s.duration)} s`}</Text>
-                  </TouchableOpacity>
-                ))
-              )}
-            </ScrollView>
+          <View style={{flexDirection: 'row', alignItems: 'center', marginTop: 8, width: '100%', justifyContent: 'flex-start'}}>
+            <Text style={{marginRight: 8}}>Show steps</Text>
+            <Switch value={showSteps} onValueChange={setShowSteps} />
           </View>
+
+          {showSteps && <StepsList steps={steps} onStepPress={(s) => { /* placeholder for centering map */ }} />}
         </View>
       </View>
     </SafeAreaView>
