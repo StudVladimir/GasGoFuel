@@ -13,3 +13,9 @@ export interface User {
     email: string;
     cars: Car[];
 }
+
+export type RootStackParamList = {
+    Auth: undefined;
+    Home: undefined;
+    Result: undefined;
+};

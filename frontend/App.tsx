@@ -2,11 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { NavigationContainer } from "@react-navigation/native";
 import { createStackNavigator } from "@react-navigation/stack";
 import { AuthScreen, HomeScreen } from './pages';
-
-export type RootStackParamList = {
-  Auth: undefined;
-  Home: undefined;
-};
+import { RootStackParamList } from './utils/types.';
 
 export default function App() {
   const Stack = createStackNavigator<RootStackParamList>();
