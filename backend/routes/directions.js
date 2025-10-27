@@ -16,7 +16,7 @@ router.post('/', async (req, res) => {
     `${destination.longitude},${destination.latitude}`,
   ].join(';');
 
-  const url = `https://router.project-osrm.org/route/v1/driving/${coords}?overview=full&geometries=geojson`;
+  const url = `https://router.project-osrm.org/route/v1/driving/${coords}?overview=full&geometries=geojson&steps=true`;
 
   try {
     const response = await axios.get(url);

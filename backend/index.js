@@ -4,6 +4,7 @@ const app = express();
 const PORT = 3000;
 
 const directionsRoute = require('./routes/directions');
+const geocodeRoute = require('./routes/geocode');
 
 app.use(cors());
 app.use(express.json());
@@ -13,6 +14,7 @@ app.get('/api/message', (req, res) => {
 });
 
 app.use('/api/directions', directionsRoute);
+app.use('/api/geocode', geocodeRoute);
 
 app.listen(PORT, () => {
   console.log(`Backend running on http://localhost:${PORT}`);
