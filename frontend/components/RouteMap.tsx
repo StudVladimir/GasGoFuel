@@ -8,9 +8,10 @@ interface RouteMapProps {
   duration: number;
   loading: boolean;
   error: string;
+  stations?: Array<{ latitude: number; longitude: number; name?: string }>;
 }
 
-export default function RouteMap({ route, distance, duration, loading, error }: RouteMapProps) {
+export default function RouteMap({ route, distance, duration, loading, error, stations }: RouteMapProps) {
   return (
     <View style={{flex: 1}}>
       {loading && <ActivityIndicator size="large" style={{marginTop: 40}} />}
@@ -36,6 +37,11 @@ export default function RouteMap({ route, distance, duration, loading, error }: 
                 <Marker coordinate={route[0]} title="Старт" />
                 <Marker coordinate={route[route.length - 1]} title="Финиш" />
               </>
+            )}
+            {Array.isArray(stations) && stations.length > 0 && (
+              stations.map((s, idx) => (
+                <Marker key={`station-${idx}`} coordinate={{ latitude: s.latitude, longitude: s.longitude }} title={s.name || 'Station'} pinColor="green" />
+              ))
             )}
           </MapView>
           {route.length > 0 && (

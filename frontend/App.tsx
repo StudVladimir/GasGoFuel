@@ -13,8 +13,10 @@ export default function App() {
   const [destinationText, setDestinationText] = useState('');
   const [steps, setSteps] = useState<any[]>([]);
   const [showSteps, setShowSteps] = useState(true);
+  const [stations, setStations] = useState<any[]>([]);
 
   const baseURL = process.env.baseUrl || 'http://localhost:3000';
+  console.log(baseURL);
 
   // Initial state: nothing loaded. User will input addresses and press "Find route".
   // setLoading default to false so UI won't show spinner until user requests.
@@ -88,6 +90,22 @@ export default function App() {
           });
         }
         setSteps(extracted);
+
+        // Fetch stations along the route
+        try {
+          const stRes = await fetch(`${baseURL}/api/stations`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ geometry: dirJson.routes[0].geometry, radiusMeters: 300 }),
+          });
+          const stJson = await stRes.json();
+          if (stRes.ok && stJson.stations) {
+            setStations(stJson.stations);
+          }
+        } catch (e) {
+          // ignore stations error for now
+          console.warn('Stations fetch failed', e);
+        }
       } else {
         setError('Route not found');
       }
@@ -129,6 +147,7 @@ export default function App() {
             duration={duration}
             loading={loading}
             error={error}
+            stations={stations}
           />
 
           <View style={{flexDirection: 'row', alignItems: 'center', marginTop: 8, width: '100%', justifyContent: 'flex-start'}}>
@@ -149,15 +168,3 @@ const styles = StyleSheet.create({
   input: { width: '100%', borderColor: '#ccc', borderWidth: 1, borderRadius: 6, padding: 8, marginTop: 12 },
   error: { color: 'red', marginTop: 8 },
 });
-
-function formatStep(s: any) {
-  // Build a readable instruction from OSRM step. OSRM doesn't provide a single "instruction" string,
-  // so we compose one from maneuver and name.
-  const m = s.maneuver || {};
-  const type = m.type || '';
-  const modifier = m.modifier ? ` ${m.modifier}` : '';
-  const name = s.name ? ` onto ${s.name}` : '';
-
-  // Examples: "turn slight_left onto Main St" or "depart onto Highway 1"
-  return `${type}${modifier}${name}`.trim();
-}
