@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { View, Text, SafeAreaView, TextInput, Button, ActivityIndicator, StyleSheet, Switch } from 'react-native';
+import { View, Text, SafeAreaView, TextInput, Button, ActivityIndicator, StyleSheet, Switch, ScrollView } from 'react-native';
 import StepsList from './components/StepsList';
 import RouteMap from './components/RouteMap';
 
@@ -15,7 +15,7 @@ export default function App() {
   const [showSteps, setShowSteps] = useState(true);
   const [stations, setStations] = useState<any[]>([]);
 
-  const baseURL = process.env.baseUrl || 'http://localhost:3000';
+  const baseURL = process.env.baseUrl || 'http://172.20.10.14:3000';
   console.log(baseURL);
 
   // Initial state: nothing loaded. User will input addresses and press "Find route".
@@ -100,6 +100,7 @@ export default function App() {
           });
           const stJson = await stRes.json();
           if (stRes.ok && stJson.stations) {
+            console.log('[stations] fetched', stJson.stations.length);
             setStations(stJson.stations);
           }
         } catch (e) {
@@ -156,6 +157,16 @@ export default function App() {
           </View>
 
           {showSteps && <StepsList steps={steps} onStepPress={(s) => { /* placeholder for centering map */ }} />}
+          <View style={{marginTop: 8}}>
+            <Text style={{fontWeight: 'bold'}}>Stations found: {stations.length}</Text>
+            <ScrollView style={{maxHeight: 120}}>
+              {stations.map((st, idx) => (
+                <View key={`st-${idx}`} style={{paddingVertical: 4}}>
+                  <Text>{st.name} — {st.distanceToRouteMeters} m from route</Text>
+                </View>
+              ))}
+            </ScrollView>
+          </View>
         </View>
       </View>
     </SafeAreaView>
