@@ -133,6 +133,46 @@ out center;
     // Filter by radiusMeters and sort by distanceAlongRouteMeters
     stations = stations.filter(s => s.distanceToRouteMeters <= (radiusMeters || 0)).sort((a, b) => a.distanceAlongRouteMeters - b.distanceAlongRouteMeters);
 
+    // Attach deterministic mock fuel prices so frontend/algorithm can proceed without external price API.
+    // Prices are deterministic based on station id+coords so results are stable between requests.
+    function makeDeterministicSeed(s) {
+      // combine id and coords into a number
+      const idNum = (typeof s.id === 'number') ? s.id : parseInt(String(s.id).replace(/\D/g, '') || '0', 10);
+      const latPart = Math.round((s.latitude % 1) * 1e6);
+      const lonPart = Math.round((s.longitude % 1) * 1e6);
+      return idNum ^ latPart ^ lonPart;
+    }
+
+    function seededRandom(seed) {
+      // simple LCG
+      let t = seed >>> 0;
+      return function() {
+        t = (t * 1664525 + 1013904223) % 0x100000000;
+        return t / 0x100000000;
+      };
+    }
+
+    stations = stations.map(s => {
+      const seed = makeDeterministicSeed(s) || 1;
+      const rnd = seededRandom(seed);
+
+      // base price (EUR per liter) for 95 octane in a realistic range
+      const base95 = +(1.20 + rnd() * 0.50).toFixed(3); // 1.200 - 1.700
+      const price98 = +(base95 + 0.06 + rnd() * 0.12).toFixed(3); // slightly higher
+      const diesel = +(base95 - 0.08 - rnd() * 0.12).toFixed(3); // slightly lower
+
+      const fuelPrices = {
+        '95': base95,
+        '98': price98,
+        diesel: diesel,
+        currency: 'EUR',
+        lastUpdated: new Date().toISOString(),
+        source: 'mock',
+      };
+
+      return { ...s, fuelPrices };
+    });
+
     res.json({ stations });
   } catch (err) {
     console.error('Overpass error', err && err.message);

@@ -14,9 +14,10 @@ export default function App() {
   const [steps, setSteps] = useState<any[]>([]);
   const [showSteps, setShowSteps] = useState(true);
   const [stations, setStations] = useState<any[]>([]);
+  const [plannedWaypoints, setPlannedWaypoints] = useState<any[]>([]);
+  const [planStops, setPlanStops] = useState<any[]>([]);
 
   const baseURL = process.env.baseUrl || 'http://172.20.10.14:3000';
-  console.log(baseURL);
 
   // Initial state: nothing loaded. User will input addresses and press "Find route".
   // setLoading default to false so UI won't show spinner until user requests.
@@ -92,6 +93,7 @@ export default function App() {
         setSteps(extracted);
 
         // Fetch stations along the route
+        let fetchedStations: any[] = [];
         try {
           const stRes = await fetch(`${baseURL}/api/stations`, {
             method: 'POST',
@@ -101,11 +103,56 @@ export default function App() {
           const stJson = await stRes.json();
           if (stRes.ok && stJson.stations) {
             console.log('[stations] fetched', stJson.stations.length);
+            fetchedStations = stJson.stations;
             setStations(stJson.stations);
           }
         } catch (e) {
           // ignore stations error for now
           console.warn('Stations fetch failed', e);
+        }
+
+        // Now request plan (cheapest refuel strategy) with default vehicle params
+        try {
+          const planRes = await fetch(`${baseURL}/api/plan`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              geometry: dirJson.routes[0].geometry,
+              stations: fetchedStations.length ? fetchedStations : undefined,
+              fuelType: '95',
+              consumption: 7.0,
+              tankCapacity: 50,
+              currentFuel: 10,
+              radiusMeters: 300,
+            }),
+          });
+          const planJson = await planRes.json();
+          if (planRes.ok && planJson.waypoints) {
+            // store plan stops and waypoints
+            setPlannedWaypoints(planJson.waypoints || []);
+            setPlanStops(planJson.planStops || []);
+            // if plan suggests waypoints, request directions again including waypoints
+            if (planJson.waypoints.length > 0) {
+              const dirWithWp = await fetch(`${baseURL}/api/directions`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                  origin: { latitude: oJson.latitude, longitude: oJson.longitude },
+                  destination: { latitude: dJson.latitude, longitude: dJson.longitude },
+                  waypoints: planJson.waypoints.map((w: any) => ({ latitude: w.latitude, longitude: w.longitude })),
+                }),
+              });
+              const dirWpJson = await dirWithWp.json();
+              if (dirWithWp.ok && dirWpJson.routes && dirWpJson.routes[0]) {
+                const points2 = dirWpJson.routes[0].geometry.coordinates.map((pair: any) => ({ latitude: pair[1], longitude: pair[0] }));
+                setRoute(points2);
+                setDistance(dirWpJson.routes[0].distance);
+                setDuration(dirWpJson.routes[0].duration);
+              }
+            }
+          }
+        } catch (e) {
+          console.warn('Plan fetch failed', e);
         }
       } else {
         setError('Route not found');
@@ -149,6 +196,7 @@ export default function App() {
             loading={loading}
             error={error}
             stations={stations}
+            plannedWaypoints={plannedWaypoints}
           />
 
           <View style={{flexDirection: 'row', alignItems: 'center', marginTop: 8, width: '100%', justifyContent: 'flex-start'}}>
@@ -158,13 +206,17 @@ export default function App() {
 
           {showSteps && <StepsList steps={steps} onStepPress={(s) => { /* placeholder for centering map */ }} />}
           <View style={{marginTop: 8}}>
-            <Text style={{fontWeight: 'bold'}}>Stations found: {stations.length}</Text>
+            <Text style={{fontWeight: 'bold'}}>Planned stops: {planStops.length}</Text>
             <ScrollView style={{maxHeight: 120}}>
-              {stations.map((st, idx) => (
-                <View key={`st-${idx}`} style={{paddingVertical: 4}}>
-                  <Text>{st.name} — {st.distanceToRouteMeters} m from route</Text>
-                </View>
-              ))}
+              {planStops.map((st, idx) => {
+                // try to find station name from stations list
+                const found = stations.find(s => s.id === st.stationId) as any;
+                return (
+                  <View key={`plan-${idx}`} style={{paddingVertical: 4}}>
+                    <Text>{found?.name || `Stop ${idx + 1}`} — buy {st.buyLiters?.toFixed(2)} L — cost {st.cost?.toFixed(2)}</Text>
+                  </View>
+                );
+              })}
             </ScrollView>
           </View>
         </View>

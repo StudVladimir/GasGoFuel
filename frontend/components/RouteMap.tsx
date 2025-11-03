@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useRef, useEffect } from 'react';
 import { View, Text, Dimensions, ActivityIndicator } from 'react-native';
 import MapView, { Polyline, Marker } from 'react-native-maps';
 
@@ -9,9 +9,36 @@ interface RouteMapProps {
   loading: boolean;
   error: string;
   stations?: Array<{ latitude: number; longitude: number; name?: string }>;
+  plannedWaypoints?: Array<{ latitude: number; longitude: number; name?: string }>;
 }
 
-export default function RouteMap({ route, distance, duration, loading, error, stations }: RouteMapProps) {
+export default function RouteMap({ route, distance, duration, loading, error, stations, plannedWaypoints }: RouteMapProps) {
+  const mapRef = useRef<MapView | null>(null as any);
+
+  useEffect(() => {
+    // Fit map to route and stations when they change
+    try {
+      const coords: Array<{ latitude: number; longitude: number }> = [];
+      if (route && route.length) coords.push(...route);
+      const markers = (plannedWaypoints && plannedWaypoints.length) ? plannedWaypoints : stations;
+      if (markers && Array.isArray(markers) && markers.length) {
+        markers.forEach((s: any) => {
+          if (typeof s.latitude === 'number' && typeof s.longitude === 'number') coords.push({ latitude: s.latitude, longitude: s.longitude });
+        });
+      }
+      if (coords.length && mapRef.current && mapRef.current.fitToCoordinates) {
+        mapRef.current.fitToCoordinates(coords, {
+          edgePadding: { top: 80, right: 80, bottom: 200, left: 80 },
+          animated: true,
+        });
+      }
+    } catch (e) {
+      // ignore
+    }
+  }, [route, stations, plannedWaypoints]);
+
+  const markers = (plannedWaypoints && plannedWaypoints.length > 0) ? plannedWaypoints : (stations || []);
+
   return (
     <View style={{flex: 1}}>
       {loading && <ActivityIndicator size="large" style={{marginTop: 40}} />}
@@ -20,6 +47,7 @@ export default function RouteMap({ route, distance, duration, loading, error, st
       ) : (
         <>
           <MapView
+            ref={mapRef}
             style={{width: Dimensions.get('window').width, height: Dimensions.get('window').height}}
             initialRegion={{
               latitude: route.length ? route[0].latitude : 60.9794,
@@ -38,11 +66,9 @@ export default function RouteMap({ route, distance, duration, loading, error, st
                 <Marker coordinate={route[route.length - 1]} title="Финиш" />
               </>
             )}
-            {Array.isArray(stations) && stations.length > 0 && (
-              stations.map((s, idx) => (
-                <Marker key={`station-${idx}`} coordinate={{ latitude: s.latitude, longitude: s.longitude }} title={s.name || 'Station'} pinColor="green" />
-              ))
-            )}
+      {markers.length > 0 && markers.map((s, idx) => (
+        <Marker key={`station-${idx}`} coordinate={{ latitude: s.latitude, longitude: s.longitude }} title={s.name || `Station ${idx + 1}`} pinColor={(plannedWaypoints && plannedWaypoints.length > 0) ? 'orange' : 'green'} />
+      ))}
           </MapView>
           {route.length > 0 && (
             <View style={{
