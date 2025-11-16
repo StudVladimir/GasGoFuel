@@ -4,7 +4,8 @@ import StepsList from './StepsList';
 import RouteMap from './RouteMap';
 import { geocodeBothAddresses } from '../services/geocodeService';
 import { getDirections, getFuelPlan, decodePolyline } from '../services/routeService';
-import { RouteSegment, Station, PlanStop, Waypoint, VehicleConfig } from '../types';
+import { RouteSegment, Station, PlanStop, Waypoint } from '../types';
+import { mockVehicleConfig,  mockVehicleConfigs} from '../data/mockVehicleData';
 
 export default function RoutePlanner() {
   // UI State
@@ -27,14 +28,6 @@ export default function RoutePlanner() {
   const [stations, setStations] = useState<Station[]>([]);
   const [plannedWaypoints, setPlannedWaypoints] = useState<Waypoint[]>([]);
   const [planStops, setPlanStops] = useState<PlanStop[]>([]);
-  
-  // Vehicle configuration (hardcoded for now, can be extracted to separate component)
-  const vehicleConfig: VehicleConfig = {
-    fuelType: '95',
-    consumption: 7.0,
-    tankCapacity: 50,
-    currentFuel: 10,
-  };
 
   /**
    * Clear all previous route data
@@ -126,10 +119,10 @@ export default function RoutePlanner() {
       try {
         const planJson = await getFuelPlan({
           geometry: routeData.geometry,
-          fuelType: vehicleConfig.fuelType,
-          consumption: vehicleConfig.consumption,
-          tankCapacity: vehicleConfig.tankCapacity,
-          currentFuel: vehicleConfig.currentFuel,
+          fuelType: mockVehicleConfigs.dieselCar.fuelType,
+          consumption: mockVehicleConfigs.dieselCar.consumption,
+          tankCapacity: mockVehicleConfigs.dieselCar.tankCapacity,
+          currentFuel: mockVehicleConfigs.dieselCar.currentFuel,
           radiusMeters: searchRadius,
         });
         
