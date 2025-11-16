@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { View, Text, SafeAreaView, TextInput, Button, ActivityIndicator, StyleSheet, Switch, ScrollView } from 'react-native';
 import StepsList from './components/StepsList';
 import RouteMap from './components/RouteMap';
+import { config } from './config';
 
 export default function App() {
   const [route, setRoute] = useState([]);
@@ -16,9 +17,9 @@ export default function App() {
   const [stations, setStations] = useState<any[]>([]);
   const [plannedWaypoints, setPlannedWaypoints] = useState<any[]>([]);
   const [planStops, setPlanStops] = useState<any[]>([]);
+  const [searchRadius, setSearchRadius] = useState(3000); // 3 km by default
 
-  const baseURL = process.env.baseUrl || 'http://172.20.49.29:3000';
-  console.log('Using base URL:', baseURL);
+  const baseURL = config.baseUrl;
 
   // Initial state: nothing loaded. User will input addresses and press "Find route".
   // setLoading default to false so UI won't show spinner until user requests.
@@ -30,6 +31,16 @@ export default function App() {
   async function findRoute() {
     setError('');
     setLoading(true);
+    
+    // Clear all previous data before new search
+    setRoute([]);
+    setDistance(0);
+    setDuration(0);
+    setSteps([]);
+    setStations([]);
+    setPlannedWaypoints([]);
+    setPlanStops([]);
+    
     try {
       // Geocode origin
       const oRes = await fetch(`${baseURL}/api/geocode`, {
@@ -99,17 +110,24 @@ export default function App() {
           const stRes = await fetch(`${baseURL}/api/stations`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ geometry: dirJson.routes[0].geometry, radiusMeters: 300 }),
+            body: JSON.stringify({ geometry: dirJson.routes[0].geometry, radiusMeters: searchRadius }),
           });
+          
+          // Check if response is ok before parsing
+          if (!stRes.ok) {
+            const errorText = await stRes.text();
+            console.error('[stations] HTTP error:', stRes.status, errorText.substring(0, 200));
+            throw new Error(`Stations API error: ${stRes.status}`);
+          }
+          
           const stJson = await stRes.json();
-          if (stRes.ok && stJson.stations) {
-            console.log('[stations] fetched', stJson.stations.length);
+          if (stJson.stations) {
+            console.log('[stations] fetched', stJson.stations.length, 'within', searchRadius, 'meters');
             fetchedStations = stJson.stations;
             setStations(stJson.stations);
           }
-        } catch (e) {
-          // ignore stations error for now
-          console.warn('Stations fetch failed', e);
+        } catch (e: any) {
+          console.error('Stations fetch failed:', e.message || e);
         }
 
         // Now request plan (cheapest refuel strategy) with default vehicle params
@@ -119,17 +137,29 @@ export default function App() {
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
               geometry: dirJson.routes[0].geometry,
-              stations: fetchedStations.length ? fetchedStations : undefined,
+              // DON'T send stations array - let backend fetch them to avoid 413 error
               fuelType: '95',
               consumption: 7.0,
               tankCapacity: 50,
               currentFuel: 10,
-              radiusMeters: 300,
+              radiusMeters: searchRadius,
             }),
           });
+          
+          // Check if response is ok before parsing
+          if (!planRes.ok) {
+            const errorText = await planRes.text();
+            console.error('[plan] HTTP error:', planRes.status, errorText.substring(0, 200));
+            throw new Error(`Plan API error: ${planRes.status}`);
+          }
+          
           const planJson = await planRes.json();
-          if (planRes.ok && planJson.waypoints) {
+          if (planJson.waypoints) {
             // store plan stops and waypoints
+            console.log('[plan] feasible:', planJson.feasible, 'stops:', planJson.planStops?.length || 0);
+            if (planJson.feasible === false) {
+              console.warn('[plan] Not feasible:', planJson.message, planJson.details);
+            }
             setPlannedWaypoints(planJson.waypoints || []);
             setPlanStops(planJson.planStops || []);
             // if plan suggests waypoints, request directions again including waypoints
@@ -152,8 +182,8 @@ export default function App() {
               }
             }
           }
-        } catch (e) {
-          console.warn('Plan fetch failed', e);
+        } catch (e: any) {
+          console.error('Plan fetch failed:', e.message || e);
         }
       } else {
         setError('Route not found');
@@ -183,6 +213,16 @@ export default function App() {
           onChangeText={setDestinationText}
           style={styles.input}
         />
+
+        <View style={{width: '100%', marginTop: 12}}>
+          <Text style={{marginBottom: 4}}>Search radius: {searchRadius}m ({(searchRadius/1000).toFixed(1)} km)</Text>
+          <View style={{flexDirection: 'row', gap: 8, flexWrap: 'wrap'}}>
+            <Button title="300m" onPress={() => setSearchRadius(300)} color={searchRadius === 300 ? '#007AFF' : '#888'} />
+            <Button title="1km" onPress={() => setSearchRadius(1000)} color={searchRadius === 1000 ? '#007AFF' : '#888'} />
+            <Button title="3km" onPress={() => setSearchRadius(3000)} color={searchRadius === 3000 ? '#007AFF' : '#888'} />
+            <Button title="5km" onPress={() => setSearchRadius(5000)} color={searchRadius === 5000 ? '#007AFF' : '#888'} />
+          </View>
+        </View>
 
         <Button title="Find route" onPress={findRoute} disabled={loading || !originText || !destinationText} />
 

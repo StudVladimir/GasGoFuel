@@ -141,6 +141,16 @@ router.post('/', async (req, res) => {
     );
     console.log(`[Plan API] ${stations.length} stations have valid price for ${fuelType}`);
 
+    // ⚠️ LIMIT STATIONS TO PREVENT PERFORMANCE ISSUES
+    if (stations.length > 100) {
+      console.warn(`[Plan API] Too many stations (${stations.length}), limiting to 100 closest to route`);
+      // Sort by distance to route and take closest 100
+      stations = stations
+        .sort((a, b) => (a.distanceToRouteMeters || 0) - (b.distanceToRouteMeters || 0))
+        .slice(0, 100);
+      console.log(`[Plan API] Limited to ${stations.length} stations`);
+    }
+
     // Sort by distanceAlongRouteMeters
     stations.sort((a, b) => (a.distanceAlongRouteMeters || 0) - (b.distanceAlongRouteMeters || 0));
 
@@ -365,10 +375,9 @@ router.post('/', async (req, res) => {
           fuel += toBuy;
         }
         
-        // Skip directly to cheaper station
-        const fuelToCheper = litersForMeters(cheaperStation.dist);
-        fuel -= fuelToCheper;
-        posIndex = cheaperStation.index;
+        // Move to next station (NOT skip directly to prevent loops)
+        // The algorithm will naturally reach the cheaper station
+        posIndex = nextIndex;
         
       } else {
         // No cheaper station ahead, check if we can reach destination
