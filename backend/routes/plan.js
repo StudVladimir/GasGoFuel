@@ -264,6 +264,27 @@ router.post('/', async (req, res) => {
 
     console.log(`[Plan API] Starting greedy algorithm from position 0 with ${fuel.toFixed(2)}L fuel`);
 
+    // ===== CHECK IF REFUELING IS NEEDED =====
+    const totalLitersNeeded = litersForMeters(totalMeters);
+    if (fuel >= totalLitersNeeded) {
+      console.log(`[Plan API] No refueling needed! Current fuel (${fuel.toFixed(2)}L) is sufficient for the trip (${totalLitersNeeded.toFixed(2)}L needed)`);
+      return res.json({
+        feasible: true,
+        noRefuelingNeeded: true,
+        planStops: [],
+        waypoints: [],
+        totalCost: 0,
+        totalLiters: 0,
+        message: 'No refueling needed - current fuel is sufficient for the entire trip',
+        tripInfo: {
+          distanceKm: (totalMeters / 1000).toFixed(2),
+          fuelNeededLiters: totalLitersNeeded.toFixed(2),
+          currentFuelLiters: fuel.toFixed(2),
+          remainingFuelLiters: (fuel - totalLitersNeeded).toFixed(2)
+        }
+      });
+    }
+
     while (posIndex < ordered.length - 1) {
       iterationCount++;
       
@@ -357,7 +378,8 @@ router.post('/', async (req, res) => {
         const desiredFuel = litersNeeded + safetyReserve;
         const toBuy = Math.max(0, Math.min(cap - fuel, desiredFuel - fuel));
         
-        if (toBuy > 0) {
+        // Only add stop if meaningful amount of fuel is needed (>1.0L)
+        if (toBuy > 1.0) {
           const cost = toBuy * currentPrice;
           console.log(`[Plan API] Buying ${toBuy.toFixed(2)}L to reach cheaper station`);
           
@@ -388,7 +410,8 @@ router.post('/', async (req, res) => {
           const litersNeeded = litersForMeters(distToDest);
           const toBuy = Math.max(0, Math.min(cap - fuel, litersNeeded - fuel + safetyReserve));
           
-          if (toBuy > 0) {
+          // Only add stop if meaningful amount of fuel is needed (>1.0L)
+          if (toBuy > 1.0) {
             const cost = toBuy * currentPrice;
             console.log(`[Plan API] Last stop: buying ${toBuy.toFixed(2)}L to reach destination`);
             
@@ -415,7 +438,8 @@ router.post('/', async (req, res) => {
           // Can't reach destination, fill tank and go to farthest/cheapest station
           const toBuy = Math.max(0, cap - fuel);
           
-          if (toBuy > 0) {
+          // Only add stop if meaningful amount of fuel is needed (>1.0L)
+          if (toBuy > 1.0) {
             const cost = toBuy * currentPrice;
             console.log(`[Plan API] Filling tank: ${toBuy.toFixed(2)}L`);
             

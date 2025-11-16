@@ -154,7 +154,15 @@ export default function App() {
           }
           
           const planJson = await planRes.json();
-          if (planJson.waypoints) {
+          
+          // Check if no refueling is needed
+          if (planJson.noRefuelingNeeded) {
+            console.log('[plan] No refueling needed!', planJson.message);
+            setPlannedWaypoints([]);
+            setPlanStops([]);
+            // Clear stations display since we don't need them
+            setStations([]);
+          } else if (planJson.waypoints) {
             // store plan stops and waypoints
             console.log('[plan] feasible:', planJson.feasible, 'stops:', planJson.planStops?.length || 0);
             if (planJson.feasible === false) {
@@ -246,19 +254,29 @@ export default function App() {
           </View>
 
           {showSteps && <StepsList steps={steps} onStepPress={(s) => { /* placeholder for centering map */ }} />}
+          
           <View style={{marginTop: 8}}>
-            <Text style={{fontWeight: 'bold'}}>Planned stops: {planStops.length}</Text>
-            <ScrollView style={{maxHeight: 120}}>
-              {planStops.map((st, idx) => {
-                // try to find station name from stations list
-                const found = stations.find(s => s.id === st.stationId) as any;
-                return (
-                  <View key={`plan-${idx}`} style={{paddingVertical: 4}}>
-                    <Text>{found?.name || `Stop ${idx + 1}`} — buy {st.buyLiters?.toFixed(2)} L — cost {st.cost?.toFixed(2)}</Text>
-                  </View>
-                );
-              })}
-            </ScrollView>
+            {planStops.length === 0 && route.length > 0 && !loading ? (
+              <View style={{backgroundColor: '#e8f5e9', padding: 12, borderRadius: 8, borderWidth: 1, borderColor: '#4caf50'}}>
+                <Text style={{color: '#2e7d32', fontWeight: 'bold', fontSize: 16}}>✓ No refueling needed!</Text>
+                <Text style={{color: '#2e7d32', marginTop: 4}}>Your current fuel is sufficient for this trip.</Text>
+              </View>
+            ) : planStops.length > 0 ? (
+              <>
+                <Text style={{fontWeight: 'bold'}}>Planned stops: {planStops.length}</Text>
+                <ScrollView style={{maxHeight: 120}}>
+                  {planStops.map((st, idx) => {
+                    // try to find station name from stations list
+                    const found = stations.find(s => s.id === st.stationId) as any;
+                    return (
+                      <View key={`plan-${idx}`} style={{paddingVertical: 4}}>
+                        <Text>{found?.name || `Stop ${idx + 1}`} — buy {st.buyLiters?.toFixed(2)} L — cost {st.cost?.toFixed(2)}</Text>
+                      </View>
+                    );
+                  })}
+                </ScrollView>
+              </>
+            ) : null}
           </View>
         </View>
       </View>
