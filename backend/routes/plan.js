@@ -490,8 +490,8 @@ router.post('/', async (req, res) => {
     });
 
   } catch (err) {
-    console.error('[Plan API] Error:', err.message);
-    console.error(err.stack);
+    console.error('[Plan API] Error:', err.message || err);
+    console.error('[Plan API] Stack:', err.stack);
     
     // Handle specific errors
     if (err.code === 'ECONNREFUSED') {
@@ -505,7 +505,8 @@ router.post('/', async (req, res) => {
     return res.status(500).json({ 
       error: 'Internal Server Error',
       message: 'An unexpected error occurred while generating refueling plan',
-      details: process.env.NODE_ENV === 'development' ? err.message : undefined
+      details: err.message,
+      stack: process.env.NODE_ENV === 'development' ? err.stack : undefined
     });
   }
 });
