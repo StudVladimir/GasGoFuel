@@ -1,0 +1,99 @@
+generator client {
+  provider = "prisma-client-js"
+  output   = "../generated/prisma"
+  binaryTargets = ["native", "debian-openssl-3.0.x"]
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model users {
+  id            Int            @id @default(autoincrement())
+  email         String
+  password      String
+  firstname     String
+  lastname      String
+  trip_requests trip_request[]
+  vehicles      vehicle[]
+}
+
+model vehicle {
+  id                     Int            @id @default(autoincrement())
+  user_id                Int
+  engine_type            String
+  fuel_type              String
+  model                  String
+  efficiency_l_per_100km Decimal        @db.Decimal(5, 2)
+  trip_requests          trip_request[]
+  user                   users          @relation(fields: [user_id], references: [id])
+}
+
+model trip_request {
+  id          Int                     @id @default(autoincrement())
+  user_id     Int
+  vehicle_id  Int
+  origin      Unsupported("geometry")
+  destination Unsupported("geometry")
+  created_at  DateTime                @default(now())
+  status      TripStatus
+  trip_plan   trip_plan[]
+  user        users                   @relation(fields: [user_id], references: [id])
+  vehicle     vehicle                 @relation(fields: [vehicle_id], references: [id])
+}
+
+model trip_plan {
+  id                Int                     @id @default(autoincrement())
+  trip_request_id   Int
+  total_cost        Decimal                 @db.Decimal(10, 2)
+  total_distance_km Decimal                 @db.Decimal(10, 2)
+  route_geometry    Unsupported("geometry")
+  trip_request      trip_request            @relation(fields: [trip_request_id], references: [id])
+  trip_refuels      trip_refuel[]
+}
+
+model fuel_station {
+  id              Int                     @id @default(autoincrement())
+  google_place_id String?
+  brand           String?
+  name            String
+  location        Unsupported("geometry")
+  country         String
+  fuel_prices     fuel_price[]
+  trip_refuels    trip_refuel[]
+}
+
+model fuel_price {
+  id              Int          @id @default(autoincrement())
+  station_id      Int
+  price_per_litre Decimal      @db.Decimal(10, 3)
+  recorded_at     DateTime
+  station         fuel_station @relation(fields: [station_id], references: [id])
+}
+
+model trip_refuel {
+  id           Int          @id @default(autoincrement())
+  trip_plan_id Int
+  station_id   Int
+  order_index  Int
+  litres       Decimal      @db.Decimal(10, 2)
+  cost         Decimal      @db.Decimal(10, 2)
+  station      fuel_station @relation(fields: [station_id], references: [id])
+  trip_plan    trip_plan    @relation(fields: [trip_plan_id], references: [id])
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model spatial_ref_sys {
+  srid      Int     @id
+  auth_name String? @db.VarChar(256)
+  auth_srid Int?
+  srtext    String? @db.VarChar(2048)
+  proj4text String? @db.VarChar(2048)
+}
+
+enum TripStatus {
+  PENDING
+  CALCULATED
+  COMPLETED
+}
