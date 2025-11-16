@@ -1,4 +1,8 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { NavigationContainer } from "@react-navigation/native";
+import { createStackNavigator } from "@react-navigation/stack";
+import { AuthScreen, HomeScreen } from './pages';
+import { RootStackParamList } from './utils/types.';
 import { View, Text, SafeAreaView, TextInput, Button, ActivityIndicator, StyleSheet, Switch, ScrollView } from 'react-native';
 import StepsList from './components/StepsList';
 import RouteMap from './components/RouteMap';
