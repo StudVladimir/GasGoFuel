@@ -17,7 +17,8 @@ export default function App() {
   const [plannedWaypoints, setPlannedWaypoints] = useState<any[]>([]);
   const [planStops, setPlanStops] = useState<any[]>([]);
 
-  const baseURL = process.env.baseUrl || 'http://172.20.10.14:3000';
+  const baseURL = process.env.baseUrl || 'http://172.20.49.29:3000';
+  console.log('Using base URL:', baseURL);
 
   // Initial state: nothing loaded. User will input addresses and press "Find route".
   // setLoading default to false so UI won't show spinner until user requests.
