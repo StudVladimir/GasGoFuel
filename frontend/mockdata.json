@@ -1,6 +1,0 @@
-body: JSON.stringify({
-        origin: {latitude: 60.9794, longitude: 27.5667},
-        destination: {latitude: 60.1699, longitude: 24.9384},
-        waypoints: [],
-      }),
-      
