@@ -1,5 +1,5 @@
 import React, { useRef, useEffect, useState } from 'react';
-import { View, Text, Dimensions, ActivityIndicator, Platform, TouchableOpacity, StyleSheet } from 'react-native';
+import { View, Text, Dimensions, Platform, TouchableOpacity, StyleSheet } from 'react-native';
 import MapView, { Polyline, Marker, MapType } from 'react-native-maps';
 
 interface RouteMapProps {
@@ -55,7 +55,6 @@ export default function RouteMap({ route, distance, duration, loading, error, st
 
   return (
     <View style={{flex: 1}}>
-      {loading && <ActivityIndicator size="large" style={{marginTop: 40}} />}
       {error ? (
         <Text style={{color: 'red', textAlign: 'center', marginTop: 40}}>{error}</Text>
       ) : (
@@ -82,7 +81,13 @@ export default function RouteMap({ route, distance, duration, loading, error, st
               </>
             )}
       {markers.length > 0 && markers.map((s, idx) => (
-        <Marker key={`station-${idx}`} coordinate={{ latitude: s.latitude, longitude: s.longitude }} title={s.name || `Station ${idx + 1}`} pinColor={(plannedWaypoints && plannedWaypoints.length > 0) ? 'orange' : 'green'} />
+        <Marker 
+          key={`station-${idx}`} 
+          coordinate={{ latitude: s.latitude, longitude: s.longitude }} 
+          title={`Stop ${idx + 1}`}
+          description={s.name || 'Fuel Station'}
+          pinColor="orange"
+        />
       ))}
           </MapView>
 

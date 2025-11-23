@@ -1,9 +1,10 @@
 import React, { useState } from 'react';
-import { View, Text, TextInput, ActivityIndicator, StyleSheet, TouchableOpacity, Image } from 'react-native';
+import { View, Text, TextInput, StyleSheet, TouchableOpacity, Image } from 'react-native';
 import StepsList from './StepsList';
 import RouteMap from './RouteMap';
 import SidePanel from './SidePanel';
 import FuelStopsList from './FuelStopsList';
+import LoadingAnimation from './LoadingAnimation';
 import { geocodeBothAddresses } from '../services/geocodeService';
 import { getDirections, getFuelPlan, decodePolyline } from '../services/routeService';
 import { RouteSegment, Station, PlanStop, Waypoint } from '../types';
@@ -217,8 +218,10 @@ export default function RoutePlanner() {
         </TouchableOpacity>
       </View>
 
-      {loading && <ActivityIndicator size="small" color="#fff" style={styles.loader} />}
       {error && <Text style={styles.error}>{error}</Text>}
+
+      {/* Loading Animation */}
+      {loading && <LoadingAnimation />}
 
       {/* Distance/Time Info Box */}
       {route.length > 0 && (
