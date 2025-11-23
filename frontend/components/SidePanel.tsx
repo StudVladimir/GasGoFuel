@@ -88,7 +88,7 @@ const styles = StyleSheet.create({
     right: 0,
     bottom: 0,
     width: PANEL_WIDTH,
-    backgroundColor: 'rgba(30, 30, 30, 0.98)',
+    backgroundColor: 'rgba(30, 30, 30, 0.85)',
     shadowColor: '#000',
     shadowOffset: { width: -2, height: 0 },
     shadowOpacity: 0.5,
@@ -106,7 +106,7 @@ const styles = StyleSheet.create({
     padding: 16,
     borderBottomWidth: 1,
     borderBottomColor: 'rgba(255, 255, 255, 0.1)',
-    backgroundColor: 'rgba(40, 40, 40, 0.95)',
+    backgroundColor: 'rgba(40, 40, 40, 0.7)',
   },
   title: {
     fontSize: 20,

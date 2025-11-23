@@ -108,7 +108,7 @@ const styles = StyleSheet.create({
     marginBottom: 4,
   },
   stopCard: {
-    backgroundColor: 'rgba(50, 50, 50, 0.8)',
+    backgroundColor: 'rgba(50, 50, 50, 0.6)',
     borderRadius: 12,
     padding: 16,
     marginBottom: 12,
