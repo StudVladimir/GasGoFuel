@@ -2,5 +2,5 @@
 // You can change the baseUrl to match your backend server address
 
 export const config = {
-  baseUrl: 'http://172.20.10.14:3000',
+  baseUrl: 'http://192.168.0.11:3000',
 };

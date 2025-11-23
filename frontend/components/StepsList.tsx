@@ -1,9 +1,13 @@
 import React from 'react';
-import { View, Text, ScrollView, TouchableOpacity, StyleSheet } from 'react-native';
+import { View, Text, StyleSheet } from 'react-native';
 
 type Step = any;
 
-export default function StepsList({ steps, onStepPress }: { steps: Step[]; onStepPress?: (s: Step) => void }) {
+interface StepsListProps {
+  steps: Step[];
+}
+
+export default function StepsList({ steps }: StepsListProps) {
   function formatStep(s: Step) {
     const m = s.maneuver || {};
     const type = m.type || '';
@@ -12,34 +16,110 @@ export default function StepsList({ steps, onStepPress }: { steps: Step[]; onSte
     return `${type}${modifier}${name}`.trim();
   }
 
+  function getStepIcon(step: Step): string {
+    const type = step.maneuver?.type || '';
+    if (type.includes('arrive')) return '🏁';
+    if (type.includes('depart')) return '🚗';
+    if (type.includes('turn')) return '↪️';
+    if (type === 'roundabout') return '🔄';
+    if (type === 'merge') return '🔀';
+    return '➡️';
+  }
+
+  if (steps.length === 0) {
+    return (
+      <View style={styles.emptyContainer}>
+        <Text style={styles.emptyText}>No route steps available</Text>
+      </View>
+    );
+  }
+
   return (
     <View style={styles.container}>
-      <Text style={styles.heading}>Steps</Text>
-      <ScrollView>
-        {steps.length === 0 ? (
-          <Text style={styles.empty}>No steps available</Text>
-        ) : (
-          steps.map((s, i) => (
-            <TouchableOpacity
-              key={`${s.legIndex}-${s.stepIndex}-${i}`}
-              style={styles.step}
-              onPress={() => onStepPress && onStepPress(s)}
-            >
-              <Text style={styles.instruction}>{`${i + 1}. ${formatStep(s)}`}</Text>
-              <Text style={styles.meta}>{`${Math.round(s.distance)} m · ${Math.round(s.duration)} s`}</Text>
-            </TouchableOpacity>
-          ))
-        )}
-      </ScrollView>
+      {steps.map((step, idx) => (
+        <View key={`step-${idx}`} style={styles.stepCard}>
+          <View style={styles.stepHeader}>
+            <Text style={styles.stepIcon}>{getStepIcon(step)}</Text>
+            <View style={styles.stepContent}>
+              <Text style={styles.stepNumber}>Step {idx + 1}</Text>
+              <Text style={styles.stepInstruction}>{formatStep(step)}</Text>
+              <View style={styles.stepMeta}>
+                <Text style={styles.metaText}>
+                  📏 {(step.distance / 1000).toFixed(2)} km
+                </Text>
+                <Text style={styles.metaSeparator}>•</Text>
+                <Text style={styles.metaText}>
+                  ⏱️ {Math.round(step.duration / 60)} min
+                </Text>
+              </View>
+            </View>
+          </View>
+        </View>
+      ))}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { marginTop: 8, height: 200 },
-  heading: { fontWeight: 'bold', marginBottom: 6 },
-  empty: { color: '#666' },
-  step: { paddingVertical: 6, borderBottomColor: '#eee', borderBottomWidth: 1 },
-  instruction: { fontSize: 14 },
-  meta: { color: '#666', fontSize: 12 },
+  container: {
+    flex: 1,
+  },
+  emptyContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingVertical: 40,
+  },
+  emptyText: {
+    fontSize: 16,
+    color: '#666',
+  },
+  stepCard: {
+    backgroundColor: '#fff',
+    borderRadius: 12,
+    padding: 16,
+    marginBottom: 12,
+    borderWidth: 1,
+    borderColor: '#e0e0e0',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 4,
+    elevation: 3,
+  },
+  stepHeader: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+  },
+  stepIcon: {
+    fontSize: 24,
+    marginRight: 12,
+  },
+  stepContent: {
+    flex: 1,
+  },
+  stepNumber: {
+    fontSize: 12,
+    color: '#999',
+    fontWeight: '600',
+    marginBottom: 4,
+  },
+  stepInstruction: {
+    fontSize: 16,
+    color: '#333',
+    fontWeight: '500',
+    marginBottom: 8,
+  },
+  stepMeta: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  metaText: {
+    fontSize: 12,
+    color: '#666',
+  },
+  metaSeparator: {
+    marginHorizontal: 8,
+    color: '#ccc',
+  },
 });

@@ -1,17 +1,20 @@
 import React, { useState } from 'react';
-import { View, Text, SafeAreaView, TextInput, Button, ActivityIndicator, StyleSheet, Switch, ScrollView } from 'react-native';
+import { View, Text, SafeAreaView, TextInput, Button, ActivityIndicator, StyleSheet, TouchableOpacity, Image } from 'react-native';
 import StepsList from './StepsList';
 import RouteMap from './RouteMap';
+import SidePanel from './SidePanel';
+import FuelStopsList from './FuelStopsList';
 import { geocodeBothAddresses } from '../services/geocodeService';
 import { getDirections, getFuelPlan, decodePolyline } from '../services/routeService';
 import { RouteSegment, Station, PlanStop, Waypoint } from '../types';
-import { mockVehicleConfig,  mockVehicleConfigs} from '../data/mockVehicleData';
+import { mockVehicleConfig } from '../data/mockVehicleData';
 
 export default function RoutePlanner() {
   // UI State
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
-  const [showSteps, setShowSteps] = useState(true);
+  const [isStepsPanelOpen, setIsStepsPanelOpen] = useState(false);
+  const [isFuelPanelOpen, setIsFuelPanelOpen] = useState(false);
   
   // User Input
   const [originText, setOriginText] = useState('');
@@ -119,10 +122,10 @@ export default function RoutePlanner() {
       try {
         const planJson = await getFuelPlan({
           geometry: routeData.geometry,
-          fuelType: mockVehicleConfigs.dieselCar.fuelType,
-          consumption: mockVehicleConfigs.dieselCar.consumption,
-          tankCapacity: mockVehicleConfigs.dieselCar.tankCapacity,
-          currentFuel: mockVehicleConfigs.dieselCar.currentFuel,
+          fuelType: mockVehicleConfig.fuelType,
+          consumption: mockVehicleConfig.consumption,
+          tankCapacity: mockVehicleConfig.tankCapacity,
+          currentFuel: mockVehicleConfig.currentFuel,
           radiusMeters: searchRadius,
         });
         
@@ -237,49 +240,56 @@ export default function RoutePlanner() {
             plannedWaypoints={plannedWaypoints}
           />
 
-          <View style={styles.toggleContainer}>
-            <Text style={{ marginRight: 8 }}>Show steps</Text>
-            <Switch value={showSteps} onValueChange={setShowSteps} />
-          </View>
+          {/* Floating Action Buttons */}
+          {route.length > 0 && (
+            <View style={styles.fabContainer}>
+              {/* Steps Button */}
+              <TouchableOpacity
+                style={styles.fab}
+                onPress={() => setIsStepsPanelOpen(true)}
+              >
+                <Image
+                  source={require('../assets/roadmap.png')}
+                  style={styles.fabIcon}
+                />
+              </TouchableOpacity>
 
-          {showSteps && (
-            <StepsList
-              steps={steps}
-              onStepPress={(s) => {
-                /* placeholder for centering map */
-              }}
-            />
+              {/* Fuel Stops Button */}
+              <TouchableOpacity
+                style={styles.fab}
+                onPress={() => setIsFuelPanelOpen(true)}
+              >
+                <Image
+                  source={require('../assets/gas-station.png')}
+                  style={styles.fabIcon}
+                />
+              </TouchableOpacity>
+            </View>
           )}
 
-          <View style={{ marginTop: 8 }}>
-            {planStops.length === 0 && route.length > 0 && !loading ? (
-              <View style={styles.noRefuelBox}>
-                <Text style={styles.noRefuelTitle}>✓ No refueling needed!</Text>
-                <Text style={styles.noRefuelText}>
-                  Your current fuel is sufficient for this trip.
-                </Text>
-              </View>
-            ) : planStops.length > 0 ? (
-              <>
-                <Text style={{ fontWeight: 'bold' }}>
-                  Planned stops: {planStops.length}
-                </Text>
-                <ScrollView style={{ maxHeight: 120 }}>
-                  {planStops.map((st, idx) => {
-                    const found = stations.find((s) => s.id === st.stationId);
-                    return (
-                      <View key={`plan-${idx}`} style={{ paddingVertical: 4 }}>
-                        <Text>
-                          {found?.name || st.stationName || `Stop ${idx + 1}`} — buy{' '}
-                          {st.buyLiters?.toFixed(2)} L — cost {st.cost?.toFixed(2)} EUR
-                        </Text>
-                      </View>
-                    );
-                  })}
-                </ScrollView>
-              </>
-            ) : null}
-          </View>
+          {/* Side Panels */}
+          <SidePanel
+            isOpen={isStepsPanelOpen}
+            onClose={() => setIsStepsPanelOpen(false)}
+            title="Route Steps"
+          >
+            <StepsList steps={steps} />
+          </SidePanel>
+
+          <SidePanel
+            isOpen={isFuelPanelOpen}
+            onClose={() => setIsFuelPanelOpen(false)}
+            title="Fuel Stops"
+          >
+            <FuelStopsList planStops={planStops} stations={stations} />
+          </SidePanel>
+
+          {/* Success Message for No Refueling */}
+          {planStops.length === 0 && route.length > 0 && !loading && (
+            <View style={styles.noRefuelBanner}>
+              <Text style={styles.noRefuelText}>✓ No refueling needed</Text>
+            </View>
+          )}
         </View>
       </View>
     </SafeAreaView>
@@ -310,27 +320,48 @@ const styles = StyleSheet.create({
     color: 'red',
     marginTop: 8,
   },
-  toggleContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginTop: 8,
-    width: '100%',
-    justifyContent: 'flex-start',
+  fabContainer: {
+    position: 'absolute',
+    right: 16,
+    bottom: 100,
+    gap: 12,
   },
-  noRefuelBox: {
-    backgroundColor: '#e8f5e9',
+  fab: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    backgroundColor: '#fff',
+    justifyContent: 'center',
+    alignItems: 'center',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.3,
+    shadowRadius: 8,
+    elevation: 8,
+  },
+  fabIcon: {
+    width: 32,
+    height: 32,
+    resizeMode: 'contain',
+  },
+  noRefuelBanner: {
+    position: 'absolute',
+    bottom: 20,
+    left: 20,
+    right: 80,
+    backgroundColor: '#4caf50',
     padding: 12,
     borderRadius: 8,
-    borderWidth: 1,
-    borderColor: '#4caf50',
-  },
-  noRefuelTitle: {
-    color: '#2e7d32',
-    fontWeight: 'bold',
-    fontSize: 16,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.2,
+    shadowRadius: 4,
+    elevation: 5,
   },
   noRefuelText: {
-    color: '#2e7d32',
-    marginTop: 4,
+    color: '#fff',
+    fontWeight: 'bold',
+    fontSize: 14,
+    textAlign: 'center',
   },
 });
