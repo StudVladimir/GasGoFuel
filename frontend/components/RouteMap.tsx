@@ -63,6 +63,7 @@ export default function RouteMap({ route, distance, duration, loading, error, st
             ref={mapRef}
             style={{width: Dimensions.get('window').width, height: Dimensions.get('window').height}}
             mapType={mapType}
+            showsScale={Platform.OS === 'ios'}
             initialRegion={{
               latitude: route.length ? route[0].latitude : 60.9794,
               longitude: route.length ? route[0].longitude : 27.5667,
