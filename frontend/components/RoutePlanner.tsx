@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { View, Text, TextInput, StyleSheet, TouchableOpacity, Image } from 'react-native';
+import { View, Text, TextInput, StyleSheet, TouchableOpacity, Image, Keyboard } from 'react-native';
 import StepsList from './StepsList';
 import RouteMap from './RouteMap';
 import SidePanel from './SidePanel';
@@ -96,6 +96,7 @@ export default function RoutePlanner() {
    * Main route finding function
    */
   async function findRoute() {
+    Keyboard.dismiss(); // Close keyboard
     setError('');
     setLoading(true);
     clearRouteData();
