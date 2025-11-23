@@ -1,5 +1,5 @@
 import React, { useEffect, useRef } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, Animated, Dimensions, ScrollView } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, Animated, Dimensions, ScrollView, SafeAreaView } from 'react-native';
 
 interface SidePanelProps {
   isOpen: boolean;
@@ -55,16 +55,18 @@ export default function SidePanel({ isOpen, onClose, title, children }: SidePane
           },
         ]}
       >
-        <View style={styles.header}>
-          <Text style={styles.title}>{title}</Text>
-          <TouchableOpacity onPress={onClose} style={styles.closeButton}>
-            <Text style={styles.closeButtonText}>✕</Text>
-          </TouchableOpacity>
-        </View>
+        <SafeAreaView style={styles.safeArea}>
+          <View style={styles.header}>
+            <Text style={styles.title}>{title}</Text>
+            <TouchableOpacity onPress={onClose} style={styles.closeButton}>
+              <Text style={styles.closeButtonText}>✕</Text>
+            </TouchableOpacity>
+          </View>
 
-        <ScrollView style={styles.content} showsVerticalScrollIndicator={false}>
-          {children}
-        </ScrollView>
+          <ScrollView style={styles.content} showsVerticalScrollIndicator={false}>
+            {children}
+          </ScrollView>
+        </SafeAreaView>
       </Animated.View>
     </>
   );
@@ -77,7 +79,7 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     bottom: 0,
-    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+    backgroundColor: 'rgba(0, 0, 0, 0.7)',
     zIndex: 999,
   },
   panel: {
@@ -86,13 +88,16 @@ const styles = StyleSheet.create({
     right: 0,
     bottom: 0,
     width: PANEL_WIDTH,
-    backgroundColor: '#fff',
+    backgroundColor: 'rgba(30, 30, 30, 0.98)',
     shadowColor: '#000',
     shadowOffset: { width: -2, height: 0 },
-    shadowOpacity: 0.25,
-    shadowRadius: 8,
-    elevation: 5,
+    shadowOpacity: 0.5,
+    shadowRadius: 12,
+    elevation: 10,
     zIndex: 1000,
+  },
+  safeArea: {
+    flex: 1,
   },
   header: {
     flexDirection: 'row',
@@ -100,13 +105,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     padding: 16,
     borderBottomWidth: 1,
-    borderBottomColor: '#e0e0e0',
-    backgroundColor: '#f5f5f5',
+    borderBottomColor: 'rgba(255, 255, 255, 0.1)',
+    backgroundColor: 'rgba(40, 40, 40, 0.95)',
   },
   title: {
     fontSize: 20,
     fontWeight: 'bold',
-    color: '#333',
+    color: '#fff',
   },
   closeButton: {
     width: 32,
@@ -114,11 +119,11 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     borderRadius: 16,
-    backgroundColor: '#e0e0e0',
+    backgroundColor: 'rgba(255, 255, 255, 0.15)',
   },
   closeButtonText: {
     fontSize: 20,
-    color: '#666',
+    color: '#fff',
     fontWeight: 'bold',
   },
   content: {

@@ -72,20 +72,20 @@ const styles = StyleSheet.create({
   },
   emptyText: {
     fontSize: 16,
-    color: '#666',
+    color: '#ccc',
   },
   stepCard: {
-    backgroundColor: '#fff',
+    backgroundColor: 'rgba(50, 50, 50, 0.8)',
     borderRadius: 12,
     padding: 16,
     marginBottom: 12,
     borderWidth: 1,
-    borderColor: '#e0e0e0',
+    borderColor: 'rgba(255, 255, 255, 0.1)',
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
+    shadowOpacity: 0.3,
     shadowRadius: 4,
-    elevation: 3,
+    elevation: 5,
   },
   stepHeader: {
     flexDirection: 'row',
@@ -106,7 +106,7 @@ const styles = StyleSheet.create({
   },
   stepInstruction: {
     fontSize: 16,
-    color: '#333',
+    color: '#fff',
     fontWeight: '500',
     marginBottom: 8,
   },
@@ -116,10 +116,10 @@ const styles = StyleSheet.create({
   },
   metaText: {
     fontSize: 12,
-    color: '#666',
+    color: '#bbb',
   },
   metaSeparator: {
     marginHorizontal: 8,
-    color: '#ccc',
+    color: '#666',
   },
 });
