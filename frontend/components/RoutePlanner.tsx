@@ -192,34 +192,6 @@ export default function RoutePlanner() {
           style={styles.input}
         />
 
-        <View style={{ width: '100%', marginTop: 12 }}>
-          <Text style={{ marginBottom: 4 }}>
-            Search radius: {searchRadius}m ({(searchRadius / 1000).toFixed(1)} km)
-          </Text>
-          <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
-            <Button
-              title="300m"
-              onPress={() => setSearchRadius(300)}
-              color={searchRadius === 300 ? '#007AFF' : '#888'}
-            />
-            <Button
-              title="1km"
-              onPress={() => setSearchRadius(1000)}
-              color={searchRadius === 1000 ? '#007AFF' : '#888'}
-            />
-            <Button
-              title="3km"
-              onPress={() => setSearchRadius(3000)}
-              color={searchRadius === 3000 ? '#007AFF' : '#888'}
-            />
-            <Button
-              title="5km"
-              onPress={() => setSearchRadius(5000)}
-              color={searchRadius === 5000 ? '#007AFF' : '#888'}
-            />
-          </View>
-        </View>
-
         <Button
           title="Find route"
           onPress={findRoute}
