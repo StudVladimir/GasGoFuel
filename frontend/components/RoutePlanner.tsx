@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { View, Text, SafeAreaView, TextInput, Button, ActivityIndicator, StyleSheet, TouchableOpacity, Image } from 'react-native';
+import { View, Text, TextInput, ActivityIndicator, StyleSheet, TouchableOpacity, Image } from 'react-native';
 import StepsList from './StepsList';
 import RouteMap from './RouteMap';
 import SidePanel from './SidePanel';
@@ -174,135 +174,245 @@ export default function RoutePlanner() {
   }
 
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: '#fff' }}>
-      <View style={styles.container}>
-        <Text style={styles.title}>Find route by address</Text>
+    <View style={styles.container}>
+      {/* Full-screen Map */}
+      <RouteMap
+        route={route}
+        distance={distance}
+        duration={duration}
+        loading={loading}
+        error={error}
+        stations={stations}
+        plannedWaypoints={plannedWaypoints}
+      />
 
+      {/* Origin Input */}
+      <View style={styles.originInput}>
+        <View style={styles.greenDot} />
         <TextInput
-          placeholder="Origin (city or address)"
+          placeholder="Origin"
+          placeholderTextColor="#999"
           value={originText}
           onChangeText={setOriginText}
           style={styles.input}
         />
+      </View>
 
+      {/* Destination Input with Search Button */}
+      <View style={styles.destinationInput}>
+        <View style={styles.redDot} />
         <TextInput
-          placeholder="Destination (city or address)"
+          placeholder="Destination"
+          placeholderTextColor="#999"
           value={destinationText}
           onChangeText={setDestinationText}
           style={styles.input}
         />
-
-        <Button
-          title="Find route"
+        <TouchableOpacity
+          style={styles.searchButton}
           onPress={findRoute}
           disabled={loading || !originText || !destinationText}
-        />
-
-        {loading && <ActivityIndicator style={{ marginTop: 10 }} />}
-        {error ? <Text style={styles.error}>{error}</Text> : null}
-
-        <View style={{ flex: 1, width: '100%' }}>
-          <RouteMap
-            route={route}
-            distance={distance}
-            duration={duration}
-            loading={loading}
-            error={error}
-            stations={stations}
-            plannedWaypoints={plannedWaypoints}
-          />
-
-          {/* Floating Action Buttons */}
-          {route.length > 0 && (
-            <View style={styles.fabContainer}>
-              {/* Steps Button */}
-              <TouchableOpacity
-                style={styles.fab}
-                onPress={() => setIsStepsPanelOpen(true)}
-              >
-                <Image
-                  source={require('../assets/roadmap.png')}
-                  style={styles.fabIcon}
-                />
-              </TouchableOpacity>
-
-              {/* Fuel Stops Button */}
-              <TouchableOpacity
-                style={styles.fab}
-                onPress={() => setIsFuelPanelOpen(true)}
-              >
-                <Image
-                  source={require('../assets/gas-station.png')}
-                  style={styles.fabIcon}
-                />
-              </TouchableOpacity>
-            </View>
-          )}
-
-          {/* Side Panels */}
-          <SidePanel
-            isOpen={isStepsPanelOpen}
-            onClose={() => setIsStepsPanelOpen(false)}
-            title="Route Steps"
-          >
-            <StepsList steps={steps} />
-          </SidePanel>
-
-          <SidePanel
-            isOpen={isFuelPanelOpen}
-            onClose={() => setIsFuelPanelOpen(false)}
-            title="Fuel Stops"
-          >
-            <FuelStopsList planStops={planStops} stations={stations} />
-          </SidePanel>
-
-          {/* Success Message for No Refueling */}
-          {planStops.length === 0 && route.length > 0 && !loading && (
-            <View style={styles.noRefuelBanner}>
-              <Text style={styles.noRefuelText}>✓ No refueling needed</Text>
-            </View>
-          )}
-        </View>
+        >
+          <Text style={styles.searchButtonText}>🔍</Text>
+        </TouchableOpacity>
       </View>
-    </SafeAreaView>
+
+      {loading && <ActivityIndicator size="small" color="#fff" style={styles.loader} />}
+      {error && <Text style={styles.error}>{error}</Text>}
+
+      {/* Distance/Time Info Box */}
+      {route.length > 0 && (
+        <View style={styles.infoBox}>
+          <Text style={styles.infoDistance}>{(distance / 1000).toFixed(1)} km</Text>
+          <Text style={styles.infoTime}>⏱ {Math.round(duration / 60)} min</Text>
+        </View>
+      )}
+
+      {/* Floating Action Buttons */}
+      {route.length > 0 && (
+        <View style={styles.fabContainer}>
+          {/* Steps Button */}
+          <TouchableOpacity
+            style={styles.fab}
+            onPress={() => setIsStepsPanelOpen(true)}
+          >
+            <Image
+              source={require('../assets/roadmap.png')}
+              style={styles.fabIcon}
+            />
+          </TouchableOpacity>
+
+          {/* Fuel Stops Button */}
+          <TouchableOpacity
+            style={styles.fab}
+            onPress={() => setIsFuelPanelOpen(true)}
+          >
+            <Image
+              source={require('../assets/gas-station.png')}
+              style={styles.fabIcon}
+            />
+          </TouchableOpacity>
+        </View>
+      )}
+
+      {/* Side Panels */}
+      <SidePanel
+        isOpen={isStepsPanelOpen}
+        onClose={() => setIsStepsPanelOpen(false)}
+        title="Route Steps"
+      >
+        <StepsList steps={steps} />
+      </SidePanel>
+
+      <SidePanel
+        isOpen={isFuelPanelOpen}
+        onClose={() => setIsFuelPanelOpen(false)}
+        title="Fuel Stops"
+      >
+        <FuelStopsList planStops={planStops} stations={stations} />
+      </SidePanel>
+
+      {/* Success Message for No Refueling */}
+      {planStops.length === 0 && route.length > 0 && !loading && (
+        <View style={styles.noRefuelBanner}>
+          <Text style={styles.noRefuelText}>✓ No refueling needed</Text>
+        </View>
+      )}
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    alignItems: 'center',
-    padding: 12,
+    backgroundColor: '#fff',
   },
-  title: {
-    textAlign: 'center',
-    marginTop: 20,
-    fontSize: 20,
-    fontWeight: 'bold',
+  originInput: {
+    position: 'absolute',
+    top: 70,
+    left: 20,
+    right: 20,
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'rgba(50, 50, 50, 0.9)',
+    borderRadius: 25,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.3,
+    shadowRadius: 4,
+    elevation: 8,
+    zIndex: 100,
+  },
+  destinationInput: {
+    position: 'absolute',
+    top: 135,
+    left: 20,
+    right: 160,
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'rgba(50, 50, 50, 0.9)',
+    borderRadius: 25,
+    paddingLeft: 16,
+    paddingRight: 4,
+    paddingVertical: 6,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.3,
+    shadowRadius: 4,
+    elevation: 8,
+    zIndex: 100,
+  },
+  greenDot: {
+    width: 12,
+    height: 12,
+    borderRadius: 6,
+    backgroundColor: '#4caf50',
+    marginRight: 12,
+  },
+  redDot: {
+    width: 12,
+    height: 12,
+    borderRadius: 6,
+    backgroundColor: '#f44336',
+    marginRight: 12,
   },
   input: {
-    width: '100%',
-    borderColor: '#ccc',
-    borderWidth: 1,
-    borderRadius: 6,
-    padding: 8,
-    marginTop: 12,
+    flex: 1,
+    fontSize: 16,
+    color: '#fff',
+    padding: 0,
+  },
+  searchButton: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: '#2196F3',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  searchButtonText: {
+    fontSize: 22,
+  },
+  loader: {
+    position: 'absolute',
+    top: 200,
+    alignSelf: 'center',
+    zIndex: 101,
   },
   error: {
-    color: 'red',
-    marginTop: 8,
+    position: 'absolute',
+    top: 200,
+    left: 20,
+    right: 20,
+    color: '#ff5252',
+    fontSize: 12,
+    textAlign: 'center',
+    backgroundColor: 'rgba(0, 0, 0, 0.8)',
+    padding: 8,
+    borderRadius: 8,
+    zIndex: 101,
+  },
+  infoBox: {
+    position: 'absolute',
+    top: 135,
+    right: 20,
+    backgroundColor: 'rgba(50, 50, 50, 0.9)',
+    borderRadius: 12,
+    padding: 12,
+    minWidth: 120,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.3,
+    shadowRadius: 4,
+    elevation: 8,
+    zIndex: 99,
+  },
+  infoDistance: {
+    color: '#fff',
+    fontSize: 20,
+    fontWeight: 'bold',
+    textAlign: 'center',
+  },
+  infoTime: {
+    color: '#fff',
+    fontSize: 14,
+    marginTop: 4,
+    textAlign: 'center',
   },
   fabContainer: {
     position: 'absolute',
     right: 16,
-    bottom: 100,
+    bottom: 40,
     gap: 12,
+    zIndex: 98,
   },
   fab: {
     width: 56,
     height: 56,
     borderRadius: 28,
-    backgroundColor: '#fff',
+    backgroundColor: 'rgba(255, 255, 255, 0.95)',
     justifyContent: 'center',
     alignItems: 'center',
     shadowColor: '#000',
@@ -318,17 +428,18 @@ const styles = StyleSheet.create({
   },
   noRefuelBanner: {
     position: 'absolute',
-    bottom: 20,
+    bottom: 150,
     left: 20,
-    right: 80,
-    backgroundColor: '#4caf50',
+    right: 90,
+    backgroundColor: 'rgba(76, 175, 80, 0.95)',
     padding: 12,
-    borderRadius: 8,
+    borderRadius: 12,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.2,
+    shadowOpacity: 0.3,
     shadowRadius: 4,
-    elevation: 5,
+    elevation: 6,
+    zIndex: 97,
   },
   noRefuelText: {
     color: '#fff',

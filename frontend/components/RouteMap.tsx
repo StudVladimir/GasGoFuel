@@ -70,22 +70,6 @@ export default function RouteMap({ route, distance, duration, loading, error, st
         <Marker key={`station-${idx}`} coordinate={{ latitude: s.latitude, longitude: s.longitude }} title={s.name || `Station ${idx + 1}`} pinColor={(plannedWaypoints && plannedWaypoints.length > 0) ? 'orange' : 'green'} />
       ))}
           </MapView>
-          {route.length > 0 && (
-            <View style={{
-              position: 'absolute',
-              top: 40,
-              left: 0,
-              right: 0,
-              alignItems: 'center',
-              backgroundColor: 'rgba(255,255,255,0.8)',
-              padding: 10,
-              borderRadius: 8,
-              marginHorizontal: 20,
-            }}>
-              <Text>Route length: {(distance / 1000).toFixed(1)} km</Text>
-              <Text>Travel time: {(duration / 60).toFixed(0)} min</Text>
-            </View>
-          )}
         </>
       )}
     </View>
