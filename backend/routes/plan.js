@@ -124,11 +124,39 @@ router.post('/', async (req, res) => {
 
     let stations = inputStations;
     if (!stations) {
-      // Fetch stations from /api/stations
-      const url = `${req.protocol}://${req.get('host')}/api/stations`;
-      const stRes = await axios.post(url, { geometry, radiusMeters: radius });
-      stations = (stRes.data && stRes.data.stations) || [];
-      console.log(`[Plan API] Fetched ${stations.length} stations from /api/stations`);
+      try {
+        // Fetch stations from /api/stations with timeout
+        const url = `${req.protocol}://${req.get('host')}/api/stations`;
+        console.log(`[Plan API] Fetching stations from ${url} with radius ${radius}m...`);
+        
+        const stRes = await axios.post(url, 
+          { geometry, radiusMeters: radius },
+          { 
+            timeout: 35000, // 35 seconds timeout (slightly more than Overpass timeout)
+            maxContentLength: 50 * 1024 * 1024, // 50MB max response
+            maxBodyLength: 50 * 1024 * 1024 
+          }
+        );
+        
+        stations = (stRes.data && stRes.data.stations) || [];
+        console.log(`[Plan API] Fetched ${stations.length} stations from /api/stations`);
+      } catch (stationError) {
+        console.error(`[Plan API] Failed to fetch stations:`, stationError.message);
+        
+        // If Overpass timeout (504), return specific error
+        if (stationError.response?.status === 504 || stationError.code === 'ECONNABORTED') {
+          return res.status(504).json({
+            error: 'Gateway Timeout',
+            message: 'Station search timed out. Try reducing search radius or simplifying route.',
+            hint: 'Reduce radiusMeters parameter (currently ' + radius + 'm) or try a shorter route',
+            feasible: false
+          });
+        }
+        
+        // For other errors, return empty stations and let algorithm handle it
+        console.warn(`[Plan API] Continuing with 0 stations due to error`);
+        stations = [];
+      }
     } else {
       console.log(`[Plan API] Using ${stations.length} stations provided in request`);
     }
@@ -142,12 +170,13 @@ router.post('/', async (req, res) => {
     console.log(`[Plan API] ${stations.length} stations have valid price for ${fuelType}`);
 
     // ⚠️ LIMIT STATIONS TO PREVENT PERFORMANCE ISSUES
-    if (stations.length > 100) {
-      console.warn(`[Plan API] Too many stations (${stations.length}), limiting to 100 closest to route`);
-      // Sort by distance to route and take closest 100
+    const MAX_STATIONS = 80; // Reduced from 100 for better performance
+    if (stations.length > MAX_STATIONS) {
+      console.warn(`[Plan API] Too many stations (${stations.length}), limiting to ${MAX_STATIONS} closest to route`);
+      // Sort by distance along route (not distance to route) for better distribution
       stations = stations
-        .sort((a, b) => (a.distanceToRouteMeters || 0) - (b.distanceToRouteMeters || 0))
-        .slice(0, 100);
+        .sort((a, b) => (a.distanceAlongRouteMeters || 0) - (b.distanceAlongRouteMeters || 0))
+        .slice(0, MAX_STATIONS);
       console.log(`[Plan API] Limited to ${stations.length} stations`);
     }
 
@@ -498,7 +527,28 @@ router.post('/', async (req, res) => {
       return res.status(503).json({ 
         error: 'Service Unavailable',
         message: 'Could not connect to stations API',
-        hint: 'Ensure the backend server is running'
+        hint: 'Ensure the backend server is running',
+        feasible: false
+      });
+    }
+    
+    // Handle timeout errors from axios
+    if (err.code === 'ECONNABORTED' || err.code === 'ETIMEDOUT') {
+      return res.status(504).json({
+        error: 'Gateway Timeout', 
+        message: 'Request timed out while processing route',
+        hint: 'Try a shorter route or reduce search radius',
+        feasible: false
+      });
+    }
+    
+    // Handle axios errors with response
+    if (err.response) {
+      return res.status(err.response.status || 500).json({
+        error: err.response.data?.error || 'External Service Error',
+        message: err.response.data?.message || 'Error from external service',
+        details: err.message,
+        feasible: false
       });
     }
 
@@ -506,6 +556,7 @@ router.post('/', async (req, res) => {
       error: 'Internal Server Error',
       message: 'An unexpected error occurred while generating refueling plan',
       details: err.message,
+      feasible: false,
       stack: process.env.NODE_ENV === 'development' ? err.stack : undefined
     });
   }

@@ -20,7 +20,7 @@ export default function RoutePlanner() {
   // User Input
   const [originText, setOriginText] = useState('');
   const [destinationText, setDestinationText] = useState('');
-  const [searchRadius, setSearchRadius] = useState(3000); // 3 km by default
+  const [searchRadius, setSearchRadius] = useState(2500); // 2.5 km by default (reduced to avoid timeouts)
   
   // Route Data
   const [route, setRoute] = useState<RouteSegment[]>([]);
@@ -142,6 +142,8 @@ export default function RoutePlanner() {
           
           if (planJson.feasible === false) {
             console.warn('[RoutePlanner] Not feasible:', planJson.message, planJson.details);
+            // Show warning but continue showing route
+            setError(`⚠️ ${planJson.message || 'Route planning issue'}`);
           }
           
           setPlannedWaypoints(planJson.waypoints || []);
@@ -164,6 +166,13 @@ export default function RoutePlanner() {
         }
       } catch (planError: any) {
         console.error('[RoutePlanner] Plan fetch failed:', planError.message || planError);
+        
+        // Check if it's a timeout error
+        if (planError.message?.includes('timed out') || planError.message?.includes('504')) {
+          setError('⏱️ Station search timed out. Showing route without fuel stops.');
+        } else {
+          setError(`⚠️ Fuel planning unavailable: ${planError.message}`);
+        }
         // Continue showing route even if plan fails
       }
       

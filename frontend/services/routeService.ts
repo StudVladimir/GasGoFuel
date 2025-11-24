@@ -40,9 +40,19 @@ export async function getFuelPlan(request: PlanRequest): Promise<PlanResponse> {
   });
 
   if (!response.ok) {
-    const errorText = await response.text();
-    console.error('[plan] HTTP error:', response.status, errorText.substring(0, 200));
-    throw new Error(`Plan API error: ${response.status}`);
+    const errorData = await response.json().catch(() => ({}));
+    console.error('[plan] HTTP error:', response.status, errorData);
+    
+    // More specific error messages
+    if (response.status === 504) {
+      throw new Error(errorData.message || 'Request timed out. Try reducing search radius.');
+    } else if (response.status === 503) {
+      throw new Error('Service temporarily unavailable. Please try again.');
+    } else if (response.status === 400) {
+      throw new Error(errorData.message || 'Invalid request parameters');
+    }
+    
+    throw new Error(errorData.message || `Plan API error: ${response.status}`);
   }
 
   return await response.json();
