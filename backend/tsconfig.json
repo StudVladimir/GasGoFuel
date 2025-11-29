@@ -2,12 +2,20 @@
 {
     "compilerOptions": {
       "target": "ES2020",
-      "module": "CommonJS",
+      "module": "ESNext",
       "esModuleInterop": true,
       "strict": true,
       "skipLibCheck": true,
-      "outDir": "dist"
+      "outDir": "dist",
+      "allowJs": true,
+      "checkJs": false,
+      "moduleResolution": "node",
+      "resolveJsonModule": true
     },
-    "include": ["types"]
+    "include": ["**/*.ts", "**/*.js"],
+    "exclude": ["node_modules", "dist"],
+    "ts-node": {
+      "esm": true
+    }
   }
   
