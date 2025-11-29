@@ -1,5 +1,6 @@
-import React from 'react';
 import RoutePlanner from './components/RoutePlanner';
+import { AuthScreen, HomeScreen } from './pages';
+import { RootStackParamList } from './utils/types.';
 
 /**
  * Main App component - minimal wrapper around RoutePlanner

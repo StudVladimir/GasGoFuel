@@ -26,6 +26,9 @@
     "web": {
       "favicon": "./assets/favicon.png"
     },
-    "entryPoint": "./App.tsx"
+    "entryPoint": "./App.tsx",
+    "plugins": [
+      "expo-secure-store"
+    ]
   }
 }
