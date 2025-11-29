@@ -1,6 +1,6 @@
-import React, { useRef, useEffect } from 'react';
-import { View, Text, Dimensions, ActivityIndicator } from 'react-native';
-import MapView, { Polyline, Marker } from 'react-native-maps';
+import React, { useRef, useEffect, useState } from 'react';
+import { View, Text, Dimensions, Platform, TouchableOpacity, StyleSheet } from 'react-native';
+import MapView, { Polyline, Marker, MapType } from 'react-native-maps';
 
 interface RouteMapProps {
   route: Array<{ latitude: number; longitude: number }>;
@@ -14,6 +14,20 @@ interface RouteMapProps {
 
 export default function RouteMap({ route, distance, duration, loading, error, stations, plannedWaypoints }: RouteMapProps) {
   const mapRef = useRef<MapView | null>(null as any);
+  const [mapType, setMapType] = useState<MapType>('terrain');
+
+  const mapTypes: MapType[] = ['terrain', 'satellite', 'hybrid'];
+  const mapTypeLabels: { [key: string]: string } = {
+    satellite: '🛰️',
+    hybrid: '🌍',
+    terrain: '⛰️',
+  };
+
+  const cycleMapType = () => {
+    const currentIndex = mapTypes.indexOf(mapType);
+    const nextIndex = (currentIndex + 1) % mapTypes.length;
+    setMapType(mapTypes[nextIndex]);
+  };
 
   useEffect(() => {
     // Fit map to route and stations when they change
@@ -41,53 +55,77 @@ export default function RouteMap({ route, distance, duration, loading, error, st
 
   return (
     <View style={{flex: 1}}>
-      {loading && <ActivityIndicator size="large" style={{marginTop: 40}} />}
-      {error ? (
-        <Text style={{color: 'red', textAlign: 'center', marginTop: 40}}>{error}</Text>
-      ) : (
-        <>
-          <MapView
-            ref={mapRef}
-            style={{width: Dimensions.get('window').width, height: Dimensions.get('window').height}}
-            initialRegion={{
-              latitude: route.length ? route[0].latitude : 60.9794,
-              longitude: route.length ? route[0].longitude : 27.5667,
-              latitudeDelta: 2,
-              longitudeDelta: 2,
-            }}>
-            {route.length > 0 && (
-              <>
-                <Polyline
-                  coordinates={route}
-                  strokeColor="#000"
-                  strokeWidth={6}
-                />
-                <Marker coordinate={route[0]} title="Старт" />
+      <MapView
+        ref={mapRef}
+        style={{width: Dimensions.get('window').width, height: Dimensions.get('window').height}}
+        mapType={mapType}
+        showsScale={Platform.OS === 'ios'}
+        initialRegion={{
+          latitude: route.length ? route[0].latitude : 60.9794,
+          longitude: route.length ? route[0].longitude : 27.5667,
+          latitudeDelta: 2,
+          longitudeDelta: 2,
+        }}>
+        {route.length > 0 && (
+          <>
+            <Polyline
+              coordinates={route}
+              strokeColor="#000"
+              strokeWidth={6}
+            />
+            <Marker coordinate={route[0]} title="Старт" />
                 <Marker coordinate={route[route.length - 1]} title="Финиш" />
               </>
             )}
       {markers.length > 0 && markers.map((s, idx) => (
-        <Marker key={`station-${idx}`} coordinate={{ latitude: s.latitude, longitude: s.longitude }} title={s.name || `Station ${idx + 1}`} pinColor={(plannedWaypoints && plannedWaypoints.length > 0) ? 'orange' : 'green'} />
+        <Marker 
+          key={`station-${idx}`} 
+          coordinate={{ latitude: s.latitude, longitude: s.longitude }} 
+          title={`Stop ${idx + 1}`}
+          description={s.name || 'Fuel Station'}
+          pinColor="orange"
+        />
       ))}
-          </MapView>
-          {route.length > 0 && (
-            <View style={{
-              position: 'absolute',
-              top: 40,
-              left: 0,
-              right: 0,
-              alignItems: 'center',
-              backgroundColor: 'rgba(255,255,255,0.8)',
-              padding: 10,
-              borderRadius: 8,
-              marginHorizontal: 20,
-            }}>
-              <Text>Route length: {(distance / 1000).toFixed(1)} km</Text>
-              <Text>Travel time: {(duration / 60).toFixed(0)} min</Text>
-            </View>
-          )}
-        </>
+      </MapView>
+
+      {/* Map Type Switcher Button - Only on iOS */}
+      {Platform.OS === 'ios' && (
+        <TouchableOpacity style={styles.mapTypeSwitcher} onPress={cycleMapType}>
+          <Text style={styles.mapTypeIcon}>{mapTypeLabels[mapType]}</Text>
+          <Text style={styles.mapTypeText}>{mapType}</Text>
+        </TouchableOpacity>
       )}
     </View>
   );
 }
+
+const styles = StyleSheet.create({
+  mapTypeSwitcher: {
+    position: 'absolute',
+    bottom: 30,
+    left: 20,
+    backgroundColor: 'rgba(50, 50, 50, 0.9)',
+    paddingVertical: 12,
+    paddingHorizontal: 16,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.2)',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.3,
+    shadowRadius: 4,
+    elevation: 5,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  mapTypeIcon: {
+    fontSize: 20,
+  },
+  mapTypeText: {
+    color: '#fff',
+    fontSize: 14,
+    fontWeight: '600',
+    textTransform: 'capitalize',
+  },
+});
