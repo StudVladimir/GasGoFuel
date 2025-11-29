@@ -59,8 +59,11 @@ export default function FuelStopsList({ planStops, stations }: FuelStopsListProp
                 <View style={styles.reasonBadge}>
                   <Text style={styles.reasonText}>
                     {stop.reason === 'cheaper_ahead' && '💡 Cheaper ahead'}
-                    {stop.reason === 'reach_destination' && '🎯 To reach destination'}
+                    {stop.reason === 'final_stop' && '🎯 Final stop'}
                     {stop.reason === 'fill_tank' && '⛽ Fill tank'}
+                    {stop.reason === 'fill_before_expensive' && '⚠️ Fill before expensive'}
+                    {stop.reason === 'pass_through_expensive' && '🔄 Pass through'}
+                    {stop.reason === 'single_refueling' && '🎯 Single refueling'}
                   </Text>
                 </View>
               )}

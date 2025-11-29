@@ -68,18 +68,20 @@ export interface PlanRequest {
 export interface PlanResponse {
   feasible: boolean;
   noRefuelingNeeded?: boolean;
+  cannotReachFirstStation?: boolean;
   planStops: PlanStop[];
   waypoints: Waypoint[];
   totalCost: number;
   totalLiters: number;
   message?: string;
+  reachableDistance?: string;
   tripInfo?: {
     distanceKm: string;
     fuelNeededLiters: string;
     currentFuelLiters: string;
     remainingFuelLiters: string;
   };
-  details?: string;
+  details?: any;
 }
 
 // Direction/Route API response

@@ -44,7 +44,7 @@ export const mockVehicleConfigs = {
     fuelType: '95',
     consumption: 7.0,
     tankCapacity: 50,
-    currentFuel: 5,
+    currentFuel: 1,
   } as VehicleConfig,
 
   // Full tank scenario

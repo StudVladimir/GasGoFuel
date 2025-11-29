@@ -31,11 +31,11 @@ router.post('/', async (req, res) => {
       fuelType, 
       consumption, 
       tankCapacity, 
-      currentFuel, 
+      currentFuel: startingFuel, 
       radiusMeters = 3000 
     } = req.body;
 
-    console.log(`[Plan API] Request: fuelType=${fuelType}, consumption=${consumption}L/100km, tank=${tankCapacity}L, current=${currentFuel}L, radius=${radiusMeters}m, stationsProvided=${!!inputStations}`);
+    console.log(`[Plan API] Request: fuelType=${fuelType}, consumption=${consumption}L/100km, tank=${tankCapacity}L, current=${startingFuel}L, radius=${radiusMeters}m, stationsProvided=${!!inputStations}`);
 
     // ===== VALIDATION SECTION =====
 
@@ -90,12 +90,12 @@ router.post('/', async (req, res) => {
     }
 
     // Validation: Check currentFuel
-    const current = Number(currentFuel);
-    if (typeof currentFuel === 'undefined' || isNaN(current) || current < 0) {
+    const current = Number(startingFuel);
+    if (typeof startingFuel === 'undefined' || isNaN(current) || current < 0) {
       return res.status(400).json({ 
         error: 'Validation Error',
         message: 'currentFuel must be a non-negative number',
-        received: currentFuel,
+        received: startingFuel,
         hint: 'Specify how much fuel you have now (0 to tankCapacity)'
       });
     }
@@ -169,19 +169,28 @@ router.post('/', async (req, res) => {
     );
     console.log(`[Plan API] ${stations.length} stations have valid price for ${fuelType}`);
 
-    // ⚠️ LIMIT STATIONS TO PREVENT PERFORMANCE ISSUES
-    const MAX_STATIONS = 80; // Reduced from 100 for better performance
-    if (stations.length > MAX_STATIONS) {
-      console.warn(`[Plan API] Too many stations (${stations.length}), limiting to ${MAX_STATIONS} closest to route`);
-      // Sort by distance along route (not distance to route) for better distribution
-      stations = stations
-        .sort((a, b) => (a.distanceAlongRouteMeters || 0) - (b.distanceAlongRouteMeters || 0))
-        .slice(0, MAX_STATIONS);
-      console.log(`[Plan API] Limited to ${stations.length} stations`);
-    }
-
-    // Sort by distanceAlongRouteMeters
+    // Sort by distanceAlongRouteMeters first
     stations.sort((a, b) => (a.distanceAlongRouteMeters || 0) - (b.distanceAlongRouteMeters || 0));
+
+    // ⚠️ LIMIT STATIONS TO PREVENT PERFORMANCE ISSUES
+    const MAX_STATIONS = 150; // Increased for long routes
+    if (stations.length > MAX_STATIONS) {
+      console.warn(`[Plan API] Too many stations (${stations.length}), sampling ${MAX_STATIONS} evenly distributed`);
+      
+      // Sample stations evenly across the route
+      const sampledStations = [];
+      const step = stations.length / MAX_STATIONS;
+      
+      for (let i = 0; i < MAX_STATIONS; i++) {
+        const index = Math.floor(i * step);
+        if (index < stations.length) {
+          sampledStations.push(stations[index]);
+        }
+      }
+      
+      stations = sampledStations;
+      console.log(`[Plan API] Sampled to ${stations.length} stations evenly distributed along route`);
+    }
 
     // ===== COMPUTE ROUTE DISTANCE =====
 
@@ -222,15 +231,13 @@ router.post('/', async (req, res) => {
       distanceAlongRouteMeters: Math.round(totalMeters) 
     };
 
-    // Create full ordered list: start + stations + destination
-    const ordered = [start]
-      .concat(stations.filter(s => 
-        (s.distanceAlongRouteMeters || 0) >= 0 && 
-        (s.distanceAlongRouteMeters || 0) <= dest.distanceAlongRouteMeters
-      ))
-      .concat([dest]);
+    // Filter and sort stations along the route
+    const validStations = stations.filter(s => 
+      (s.distanceAlongRouteMeters || 0) >= 0 && 
+      (s.distanceAlongRouteMeters || 0) <= dest.distanceAlongRouteMeters
+    );
 
-    console.log(`[Plan API] Ordered stops: ${ordered.length} (including start and destination)`);
+    console.log(`[Plan API] Valid stations along route: ${validStations.length}`);
 
     // ===== HELPER FUNCTIONS =====
 
@@ -240,63 +247,77 @@ router.post('/', async (req, res) => {
       return (km * cons) / 100;
     }
 
-    // Check if we can reach from one point to another with given fuel
-    function canReach(fromIndex, toIndex, fuelAmount) {
-      if (toIndex >= ordered.length) return false;
-      const dist = ordered[toIndex].distanceAlongRouteMeters - ordered[fromIndex].distanceAlongRouteMeters;
-      return litersForMeters(dist) <= fuelAmount + 1e-6; // Small epsilon for floating point errors
+    // Calculate maximum range with given fuel
+    function maxRangeMeters(fuelLiters) {
+      return (fuelLiters / cons) * 100 * 1000;
     }
 
-    // Find the farthest reachable station from current position
-    function findFarthestReachable(fromIndex, fuelAmount) {
-      let farthest = -1;
-      for (let i = fromIndex + 1; i < ordered.length; i++) {
-        if (canReach(fromIndex, i, fuelAmount)) {
-          farthest = i;
-        } else {
-          break; // No need to check further, sorted by distance
-        }
-      }
-      return farthest;
+    // Build Available Zone from a position with given fuel
+    function buildAvailableZone(fromPositionMeters, fuelLiters) {
+      const range = maxRangeMeters(fuelLiters);
+      return {
+        startMeters: fromPositionMeters,
+        endMeters: fromPositionMeters + range,
+        fuelLiters: fuelLiters
+      };
     }
 
-    // Find cheapest station within range
-    function findCheapestInRange(fromIndex, maxDistance) {
-      let cheapest = null;
-      let cheapestPrice = Infinity;
+    // Find stations within a zone, only AHEAD of current position
+    function findStationsInZone(zone, currentPositionMeters = null) {
+      const minPosition = currentPositionMeters !== null ? currentPositionMeters + 0.1 : zone.startMeters;
+      return validStations.filter(s => {
+        return s.distanceAlongRouteMeters > minPosition &&
+               s.distanceAlongRouteMeters <= zone.endMeters;
+      });
+    }
+
+    // Find cheapest station in zone
+    function findCheapestStation(stationsInZone) {
+      if (stationsInZone.length === 0) return null;
       
-      for (let i = fromIndex + 1; i < ordered.length - 1; i++) { // Exclude destination
-        const station = ordered[i];
-        const dist = station.distanceAlongRouteMeters - ordered[fromIndex].distanceAlongRouteMeters;
-        
-        if (dist > maxDistance) break;
-        
-        const price = station.fuelPrices?.[fuelType];
+      let cheapest = stationsInZone[0];
+      let cheapestPrice = cheapest.fuelPrices?.[fuelType] || Infinity;
+      
+      for (const s of stationsInZone) {
+        const price = s.fuelPrices?.[fuelType];
         if (price && price < cheapestPrice) {
           cheapestPrice = price;
-          cheapest = { index: i, price, dist };
+          cheapest = s;
         }
       }
       
-      return cheapest;
+      return { station: cheapest, price: cheapestPrice };
     }
 
-    // ===== GREEDY ALGORITHM FOR REFUELING PLAN =====
+    // Find stations cheaper than given price in zone
+    function findCheaperStations(zone, maxPrice, currentPositionMeters = null) {
+      const stationsInZone = findStationsInZone(zone, currentPositionMeters);
+      return stationsInZone.filter(s => {
+        const price = s.fuelPrices?.[fuelType];
+        return price && price < maxPrice;
+      });
+    }
+
+    // ===== NEW ALGORITHM IMPLEMENTATION =====
 
     const planStops = [];
-    let posIndex = 0; // Current position in ordered array
-    let fuel = current;
-    const cap = tank;
-    const safetyReserve = Math.max(1.0, cap * 0.02); // 2% of tank or 1L minimum
     let iterationCount = 0;
-    const MAX_ITERATIONS = 1000; // Prevent infinite loops
+    const MAX_ITERATIONS = 500;
+    const safetyReserve = Math.max(1.0, tank * 0.02); // 2% of tank or 1L minimum
 
-    console.log(`[Plan API] Starting greedy algorithm from position 0 with ${fuel.toFixed(2)}L fuel`);
+    console.log(`[Plan API] ===== STARTING NEW ALGORITHM =====`);
+    console.log(`[Plan API] Route: ${(totalMeters/1000).toFixed(1)} km, Current fuel: ${current.toFixed(1)}L, Tank: ${tank}L, Consumption: ${cons}L/100km`);
 
-    // ===== CHECK IF REFUELING IS NEEDED =====
+    // ===== STEP 0: PRELIMINARY CHECK =====
+    
     const totalLitersNeeded = litersForMeters(totalMeters);
-    if (fuel >= totalLitersNeeded) {
-      console.log(`[Plan API] No refueling needed! Current fuel (${fuel.toFixed(2)}L) is sufficient for the trip (${totalLitersNeeded.toFixed(2)}L needed)`);
+    const maxRangeWithFullTank = maxRangeMeters(tank);
+    console.log(`[Plan API] Total fuel needed: ${totalLitersNeeded.toFixed(2)}L`);
+    console.log(`[Plan API] Max range with full tank (${tank}L): ${(maxRangeWithFullTank/1000).toFixed(1)} km`);
+
+    // Check if current fuel is sufficient for the entire trip
+    if (current >= totalLitersNeeded) {
+      console.log(`[Plan API] ✓ No refueling needed! Current fuel (${current.toFixed(2)}L) covers the trip`);
       return res.json({
         feasible: true,
         noRefuelingNeeded: true,
@@ -308,188 +329,326 @@ router.post('/', async (req, res) => {
         tripInfo: {
           distanceKm: (totalMeters / 1000).toFixed(2),
           fuelNeededLiters: totalLitersNeeded.toFixed(2),
-          currentFuelLiters: fuel.toFixed(2),
-          remainingFuelLiters: (fuel - totalLitersNeeded).toFixed(2)
+          currentFuelLiters: current.toFixed(2),
+          remainingFuelLiters: (current - totalLitersNeeded).toFixed(2)
         }
       });
     }
 
-    while (posIndex < ordered.length - 1) {
+    // Check if trip is possible with full tank
+    if (totalMeters > maxRangeWithFullTank) {
+      console.log(`[Plan API] ⚠️ Trip distance (${(totalMeters/1000).toFixed(1)} km) exceeds max range with full tank (${(maxRangeWithFullTank/1000).toFixed(1)} km)`);
+      console.log(`[Plan API] Will need refueling stops...`);
+    } else {
+      console.log(`[Plan API] ✓ Trip is possible with full tank - distance ${(totalMeters/1000).toFixed(1)} km < max range ${(maxRangeWithFullTank/1000).toFixed(1)} km`);
+      
+      // If current fuel is not enough but full tank would be enough, we need exactly one refueling to full tank
+      if (current < totalLitersNeeded) {
+        console.log(`[Plan API] Current fuel (${current.toFixed(1)}L) not enough, but ${totalLitersNeeded.toFixed(1)}L < ${tank}L (tank capacity)`);
+        console.log(`[Plan API] Strategy: Find closest station, fill tank once, and reach destination`);
+      }
+    }
+
+    // Build AZ0 from starting fuel
+    const AZ0 = buildAvailableZone(0, current);
+    console.log(`[Plan API] AZ0: 0 -> ${(AZ0.endMeters/1000).toFixed(1)} km (current fuel: ${current.toFixed(1)}L)`);
+
+    // Check if AZ0 reaches any station
+    const stationsInAZ0 = findStationsInZone(AZ0);
+    if (stationsInAZ0.length === 0) {
+      console.error(`[Plan API] ✗ No stations reachable with current fuel (${current.toFixed(1)}L)`);
+      const firstStation = validStations[0];
+      const firstStationDist = firstStation ? firstStation.distanceAlongRouteMeters : 0;
+      
+      return res.json({
+        feasible: false,
+        cannotReachFirstStation: true,
+        message: `Insufficient fuel to reach first station`,
+        reachableDistance: (AZ0.endMeters/1000).toFixed(2),
+        details: {
+          currentFuel: current.toFixed(2),
+          maxRangeWithCurrentFuel: (AZ0.endMeters/1000).toFixed(2) + ' km',
+          firstStationDistance: firstStation ? (firstStationDist/1000).toFixed(2) + ' km' : 'N/A',
+          firstStationName: firstStation ? firstStation.name : 'N/A',
+          totalDistance: (totalMeters/1000).toFixed(2) + ' km'
+        }
+      });
+    }
+
+    // ===== STEP 1: FIND S1 (CHEAPEST IN AZ1) =====
+    // Even if trip is possible with one tank, use full algorithm to find optimal (cheapest) refueling strategy
+    
+    console.log(`[Plan API] Using full algorithm to find cheapest refueling strategy`);
+    
+    // AZ1 is the same as AZ0 (zone we can reach with starting fuel)
+    const cheapestInAZ1 = findCheapestStation(stationsInAZ0);
+    if (!cheapestInAZ1) {
+      console.error(`[Plan API] ✗ No valid stations in AZ0`);
+      return res.json({
+        feasible: false,
+        message: 'No valid fuel stations found in reachable range'
+      });
+    }
+
+    let currentStation = cheapestInAZ1.station;
+    let currentPrice = cheapestInAZ1.price;
+    let currentPositionMeters = 0;
+    let currentFuel = current;
+
+    console.log(`[Plan API] S1: ${currentStation.name} at ${(currentStation.distanceAlongRouteMeters/1000).toFixed(1)} km, price: ${currentPrice.toFixed(3)} EUR/L`);
+
+    // ===== MAIN LOOP =====
+    
+    while (true) {
       iterationCount++;
       
-      // Safety: prevent infinite loops
       if (iterationCount > MAX_ITERATIONS) {
-        console.error(`[Plan API] Maximum iterations exceeded! Possible infinite loop.`);
+        console.error(`[Plan API] Maximum iterations exceeded!`);
         return res.status(500).json({ 
           error: 'Algorithm Error',
-          message: 'Maximum iterations exceeded while calculating route',
-          hint: 'Route might be too complex or contains errors'
+          message: 'Maximum iterations exceeded',
+          hint: 'Route might be too complex'
         });
       }
 
-      // Check if we can reach destination directly
-      if (canReach(posIndex, ordered.length - 1, fuel)) {
-        console.log(`[Plan API] Can reach destination directly from index ${posIndex}`);
-        break;
-      }
+      console.log(`[Plan API] --- Iteration ${iterationCount} ---`);
+      console.log(`[Plan API] Current position: ${(currentPositionMeters/1000).toFixed(1)} km, fuel: ${currentFuel.toFixed(1)}L`);
+      console.log(`[Plan API] Current station: ${currentStation.name} at ${(currentStation.distanceAlongRouteMeters/1000).toFixed(1)} km, price: ${currentPrice.toFixed(3)} EUR/L`);
 
-      // Find farthest reachable station without refueling
-      const farthestReachable = findFarthestReachable(posIndex, fuel);
-      
-      if (farthestReachable === -1 || farthestReachable === posIndex) {
-        // Cannot reach any station ahead
-        const currentPos = ordered[posIndex];
-        const nextStation = ordered[posIndex + 1];
-        const distNeeded = nextStation.distanceAlongRouteMeters - currentPos.distanceAlongRouteMeters;
-        const litersNeeded = litersForMeters(distNeeded);
-        
-        console.error(`[Plan API] Cannot reach next station from index ${posIndex}`);
-        return res.json({ 
-          feasible: false, 
-          message: 'Cannot reach next station with current fuel',
+      // Calculate fuel needed to reach current station
+      const distToStation = currentStation.distanceAlongRouteMeters - currentPositionMeters;
+      const fuelToStation = litersForMeters(distToStation);
+
+      if (fuelToStation > currentFuel + 1e-6) {
+        console.error(`[Plan API] ✗ Cannot reach station ${currentStation.name} - need ${fuelToStation.toFixed(2)}L, have ${currentFuel.toFixed(2)}L`);
+        return res.json({
+          feasible: false,
+          message: `Cannot reach station ${currentStation.name} with available fuel`,
           details: {
-            currentPosition: currentPos.id,
-            currentFuel: fuel.toFixed(2),
-            nextStation: nextStation.id || nextStation.name,
-            distanceToNext: (distNeeded / 1000).toFixed(2) + ' km',
-            fuelNeeded: litersNeeded.toFixed(2) + ' L',
-            shortage: (litersNeeded - fuel).toFixed(2) + ' L'
+            stationDistance: (currentStation.distanceAlongRouteMeters/1000).toFixed(2) + ' km',
+            fuelNeeded: fuelToStation.toFixed(2) + ' L',
+            fuelAvailable: currentFuel.toFixed(2) + ' L'
           }
         });
       }
 
-      // Move to next station (not necessarily the farthest, but the nearest reachable)
-      // Strategy: visit nearest station to make refueling decisions
-      const nextIndex = posIndex + 1;
+      // Travel to station
+      currentFuel -= fuelToStation;
+      currentPositionMeters = currentStation.distanceAlongRouteMeters;
       
-      if (nextIndex >= ordered.length - 1) {
-        // Next is destination, but we already checked we can't reach it
-        break;
+      console.log(`[Plan API] Arrived at ${currentStation.name}, fuel remaining: ${currentFuel.toFixed(2)}L`);
+
+      // === BUILD AZn+1 (assuming full tank) ===
+      const AZnext = buildAvailableZone(currentPositionMeters, tank);
+      console.log(`[Plan API] AZ(n+1): ${(AZnext.startMeters/1000).toFixed(1)} -> ${(AZnext.endMeters/1000).toFixed(1)} km`);
+
+      // === CHECK IF AZn+1 REACHES DESTINATION ===
+      if (AZnext.endMeters >= dest.distanceAlongRouteMeters) {
+        console.log(`[Plan API] AZ(n+1) reaches destination (${(dest.distanceAlongRouteMeters/1000).toFixed(1)} km)`);
+        
+        // Check for cheaper stations in zone
+        const cheaperStations = findCheaperStations(AZnext, currentPrice, currentPositionMeters);
+        
+        if (cheaperStations.length === 0) {
+          // No cheaper station, refuel just enough to reach destination
+          const distToDest = dest.distanceAlongRouteMeters - currentPositionMeters;
+          const fuelNeeded = litersForMeters(distToDest);
+          const toBuy = Math.max(0, fuelNeeded - currentFuel + safetyReserve);
+          
+          if (toBuy > 0.1) {
+            const cost = toBuy * currentPrice;
+            console.log(`[Plan API] ✓ Final stop: buying ${toBuy.toFixed(2)}L to reach destination`);
+            
+            planStops.push({
+              stationId: currentStation.id,
+              stationName: currentStation.name || 'Unknown',
+              latitude: currentStation.latitude,
+              longitude: currentStation.longitude,
+              buyLiters: +toBuy.toFixed(3),
+              pricePerLiter: currentPrice,
+              cost: +cost.toFixed(2),
+              reason: 'final_stop'
+            });
+          }
+          
+          console.log(`[Plan API] ✓ Algorithm completed successfully`);
+          break;
+        } else {
+          // Found cheaper station, continue normal logic
+          console.log(`[Plan API] Found ${cheaperStations.length} cheaper stations before destination`);
+        }
       }
 
-      // Travel to next station
-      const distToNext = ordered[nextIndex].distanceAlongRouteMeters - ordered[posIndex].distanceAlongRouteMeters;
-      const fuelUsed = litersForMeters(distToNext);
-      fuel -= fuelUsed;
+      // === FIND CHEAPEST STATION IN AZn+1 ===
+      const stationsInAZnext = findStationsInZone(AZnext, currentPositionMeters);
+      console.log(`[Plan API] Stations in AZ(n+1): ${stationsInAZnext.length} (excluding current position)`);
 
-      if (fuel < -1e-6) {
-        console.error(`[Plan API] Ran out of fuel traveling to index ${nextIndex}`);
-        return res.json({ 
-          feasible: false, 
-          message: 'Ran out of fuel before reaching station'
+      if (stationsInAZnext.length === 0) {
+        console.error(`[Plan API] ✗ No stations in range from ${currentStation.name}`);
+        return res.json({
+          feasible: false,
+          message: `No stations reachable from ${currentStation.name} with full tank`,
+          details: {
+            currentPosition: (currentPositionMeters/1000).toFixed(2) + ' km',
+            maxRangeWithFullTank: (AZnext.endMeters/1000).toFixed(2) + ' km',
+            destination: (dest.distanceAlongRouteMeters/1000).toFixed(2) + ' km'
+          }
         });
       }
 
-      console.log(`[Plan API] Traveled from ${posIndex} to ${nextIndex}, used ${fuelUsed.toFixed(2)}L, fuel now: ${fuel.toFixed(2)}L`);
+      const cheaperStationsInAZnext = findCheaperStations(AZnext, currentPrice, currentPositionMeters);
+      console.log(`[Plan API] Cheaper stations in AZ(n+1): ${cheaperStationsInAZnext.length}`);
 
-      // If we reached destination, break
-      if (nextIndex === ordered.length - 1) {
-        break;
-      }
-
-      // Now at station nextIndex, decide refueling strategy
-      const currentStation = ordered[nextIndex];
-      const currentPrice = currentStation.fuelPrices[fuelType];
-      
-      console.log(`[Plan API] At station ${currentStation.id} (${currentStation.name}), price: ${currentPrice} EUR/L`);
-
-      // Calculate max range with full tank
-      const maxRangeMeters = (cap / cons) * 100 * 1000; // Full tank range in meters
-
-      // Find cheapest station within full tank range
-      const cheaperStation = findCheapestInRange(nextIndex, maxRangeMeters);
-
-      if (cheaperStation && cheaperStation.price < currentPrice) {
-        // Found cheaper station ahead, refuel only enough to reach it (+ reserve)
-        console.log(`[Plan API] Found cheaper station at index ${cheaperStation.index}, price ${cheaperStation.price} EUR/L`);
+      // === CASE: FOUND CHEAPER STATION ===
+      if (cheaperStationsInAZnext.length > 0) {
+        // Choose the CLOSEST cheaper station (greedy approach for gradual price improvement)
+        // This ensures we don't skip intermediate cheaper stations
+        let nextStation = cheaperStationsInAZnext[0];
+        let nextPrice = nextStation.fuelPrices?.[fuelType] || Infinity;
+        let minDist = nextStation.distanceAlongRouteMeters;
         
-        const litersNeeded = litersForMeters(cheaperStation.dist);
-        const desiredFuel = litersNeeded + safetyReserve;
-        const toBuy = Math.max(0, Math.min(cap - fuel, desiredFuel - fuel));
+        for (const s of cheaperStationsInAZnext) {
+          if (s.distanceAlongRouteMeters < minDist) {
+            minDist = s.distanceAlongRouteMeters;
+            nextStation = s;
+            nextPrice = s.fuelPrices?.[fuelType] || Infinity;
+          }
+        }
         
-        // Only add stop if meaningful amount of fuel is needed (>1.0L)
-        if (toBuy > 1.0) {
+        console.log(`[Plan API] Found cheaper station: ${nextStation.name} at ${(nextStation.distanceAlongRouteMeters/1000).toFixed(1)} km, price: ${nextPrice.toFixed(3)} EUR/L (closest cheaper)`);
+        
+        // Refuel only enough to reach the cheaper station
+        const distToNext = nextStation.distanceAlongRouteMeters - currentPositionMeters;
+        const fuelNeeded = litersForMeters(distToNext);
+        const toBuy = Math.max(0, fuelNeeded - currentFuel + safetyReserve);
+        
+        if (toBuy > 0.1) {
           const cost = toBuy * currentPrice;
           console.log(`[Plan API] Buying ${toBuy.toFixed(2)}L to reach cheaper station`);
           
-          planStops.push({ 
+          planStops.push({
             stationId: currentStation.id,
             stationName: currentStation.name || 'Unknown',
-            latitude: currentStation.latitude, 
-            longitude: currentStation.longitude, 
-            buyLiters: +toBuy.toFixed(3), 
-            pricePerLiter: currentPrice, 
+            latitude: currentStation.latitude,
+            longitude: currentStation.longitude,
+            buyLiters: +toBuy.toFixed(3),
+            pricePerLiter: currentPrice,
             cost: +cost.toFixed(2),
             reason: 'cheaper_ahead'
           });
           
-          fuel += toBuy;
+          currentFuel += toBuy;
         }
         
-        // Move to next station (NOT skip directly to prevent loops)
-        // The algorithm will naturally reach the cheaper station
-        posIndex = nextIndex;
-        
-      } else {
-        // No cheaper station ahead, check if we can reach destination
-        const distToDest = ordered[ordered.length - 1].distanceAlongRouteMeters - currentStation.distanceAlongRouteMeters;
-        
-        if (distToDest <= maxRangeMeters) {
-          // Can reach destination from here, refuel only what's needed
-          const litersNeeded = litersForMeters(distToDest);
-          const toBuy = Math.max(0, Math.min(cap - fuel, litersNeeded - fuel + safetyReserve));
-          
-          // Only add stop if meaningful amount of fuel is needed (>1.0L)
-          if (toBuy > 1.0) {
-            const cost = toBuy * currentPrice;
-            console.log(`[Plan API] Last stop: buying ${toBuy.toFixed(2)}L to reach destination`);
-            
-            planStops.push({ 
-              stationId: currentStation.id,
-              stationName: currentStation.name || 'Unknown',
-              latitude: currentStation.latitude, 
-              longitude: currentStation.longitude, 
-              buyLiters: +toBuy.toFixed(3), 
-              pricePerLiter: currentPrice, 
-              cost: +cost.toFixed(2),
-              reason: 'reach_destination'
-            });
-            
-            fuel += toBuy;
-          }
-          
-          // Move to destination
-          fuel -= litersNeeded;
-          posIndex = ordered.length - 1;
-          break;
-          
-        } else {
-          // Can't reach destination, fill tank and go to farthest/cheapest station
-          const toBuy = Math.max(0, cap - fuel);
-          
-          // Only add stop if meaningful amount of fuel is needed (>1.0L)
-          if (toBuy > 1.0) {
-            const cost = toBuy * currentPrice;
-            console.log(`[Plan API] Filling tank: ${toBuy.toFixed(2)}L`);
-            
-            planStops.push({ 
-              stationId: currentStation.id,
-              stationName: currentStation.name || 'Unknown',
-              latitude: currentStation.latitude, 
-              longitude: currentStation.longitude, 
-              buyLiters: +toBuy.toFixed(3), 
-              pricePerLiter: currentPrice, 
-              cost: +cost.toFixed(2),
-              reason: 'fill_tank'
-            });
-            
-            fuel += toBuy;
-          }
-          
-          // Move to next position
-          posIndex = nextIndex;
-        }
+        // Move to cheaper station
+        currentStation = nextStation;
+        currentPrice = nextPrice;
+        continue;
       }
+
+      // === CASE: NO CHEAPER STATION IN AZn+1 ===
+      // Find the cheapest station (even if more expensive)
+      const cheapestInZone = findCheapestStation(stationsInAZnext);
+      const Snext = cheapestInZone.station;
+      const Pnext = cheapestInZone.price;
+      
+      console.log(`[Plan API] Cheapest in AZ(n+1): ${Snext.name} at ${(Snext.distanceAlongRouteMeters/1000).toFixed(1)} km, price: ${Pnext.toFixed(3)} EUR/L`);
+      
+      // === BUILD AZn+2 FROM Snext ===
+      const AZnext2 = buildAvailableZone(Snext.distanceAlongRouteMeters, tank);
+      console.log(`[Plan API] AZ(n+2): ${(AZnext2.startMeters/1000).toFixed(1)} -> ${(AZnext2.endMeters/1000).toFixed(1)} km`);
+      
+      const cheaperInAZnext2 = findCheaperStations(AZnext2, Pnext, Snext.distanceAlongRouteMeters);
+      
+      // === THREE-WAY CHECK: S1 < S2 < S3 ===
+      if (cheaperInAZnext2.length > 0 && currentPrice < Pnext) {
+        const Snext2 = findCheapestStation(cheaperInAZnext2).station;
+        
+        console.log(`[Plan API] Three-way scenario: current(${currentPrice.toFixed(3)}) < next(${Pnext.toFixed(3)}), found S3: ${Snext2.name}`);
+        console.log(`[Plan API] Strategy: fill tank at current, partial refuel at next`);
+        
+        // Fill tank at current station
+        const toBuy1 = Math.max(0, tank - currentFuel);
+        if (toBuy1 > 0.1) {
+          const cost1 = toBuy1 * currentPrice;
+          console.log(`[Plan API] Buying ${toBuy1.toFixed(2)}L (full tank) at current station`);
+          
+          planStops.push({
+            stationId: currentStation.id,
+            stationName: currentStation.name || 'Unknown',
+            latitude: currentStation.latitude,
+            longitude: currentStation.longitude,
+            buyLiters: +toBuy1.toFixed(3),
+            pricePerLiter: currentPrice,
+            cost: +cost1.toFixed(2),
+            reason: 'fill_before_expensive'
+          });
+          
+          currentFuel += toBuy1;
+        }
+        
+        // Travel to Snext
+        const distToSnext = Snext.distanceAlongRouteMeters - currentPositionMeters;
+        const fuelToSnext = litersForMeters(distToSnext);
+        currentFuel -= fuelToSnext;
+        currentPositionMeters = Snext.distanceAlongRouteMeters;
+        
+        console.log(`[Plan API] Arrived at ${Snext.name}, fuel: ${currentFuel.toFixed(2)}L`);
+        
+        // Refuel only enough to reach Snext2
+        const distToSnext2 = Snext2.distanceAlongRouteMeters - currentPositionMeters;
+        const fuelToSnext2 = litersForMeters(distToSnext2);
+        const toBuy2 = Math.max(0, fuelToSnext2 - currentFuel + safetyReserve);
+        
+        if (toBuy2 > 0.1) {
+          const cost2 = toBuy2 * Pnext;
+          console.log(`[Plan API] Buying ${toBuy2.toFixed(2)}L to reach S3`);
+          
+          planStops.push({
+            stationId: Snext.id,
+            stationName: Snext.name || 'Unknown',
+            latitude: Snext.latitude,
+            longitude: Snext.longitude,
+            buyLiters: +toBuy2.toFixed(3),
+            pricePerLiter: Pnext,
+            cost: +cost2.toFixed(2),
+            reason: 'pass_through_expensive'
+          });
+          
+          currentFuel += toBuy2;
+        }
+        
+        // Move to Snext2
+        currentStation = Snext2;
+        currentPrice = findCheapestStation([Snext2]).price;
+        continue;
+      }
+
+      // === DEFAULT CASE: FILL TANK AND MOVE TO NEXT ===
+      console.log(`[Plan API] Default: fill tank and move to ${Snext.name}`);
+      
+      const toBuy = Math.max(0, tank - currentFuel);
+      if (toBuy > 0.1) {
+        const cost = toBuy * currentPrice;
+        console.log(`[Plan API] Buying ${toBuy.toFixed(2)}L (full tank)`);
+        
+        planStops.push({
+          stationId: currentStation.id,
+          stationName: currentStation.name || 'Unknown',
+          latitude: currentStation.latitude,
+          longitude: currentStation.longitude,
+          buyLiters: +toBuy.toFixed(3),
+          pricePerLiter: currentPrice,
+          cost: +cost.toFixed(2),
+          reason: 'fill_tank'
+        });
+        
+        currentFuel += toBuy;
+      }
+      
+      // Move to next station
+      currentStation = Snext;
+      currentPrice = Pnext;
     }
 
     // ===== BUILD RESPONSE =====

@@ -55,29 +55,25 @@ export default function RouteMap({ route, distance, duration, loading, error, st
 
   return (
     <View style={{flex: 1}}>
-      {error ? (
-        <Text style={{color: 'red', textAlign: 'center', marginTop: 40}}>{error}</Text>
-      ) : (
-        <>
-          <MapView
-            ref={mapRef}
-            style={{width: Dimensions.get('window').width, height: Dimensions.get('window').height}}
-            mapType={mapType}
-            showsScale={Platform.OS === 'ios'}
-            initialRegion={{
-              latitude: route.length ? route[0].latitude : 60.9794,
-              longitude: route.length ? route[0].longitude : 27.5667,
-              latitudeDelta: 2,
-              longitudeDelta: 2,
-            }}>
-            {route.length > 0 && (
-              <>
-                <Polyline
-                  coordinates={route}
-                  strokeColor="#000"
-                  strokeWidth={6}
-                />
-                <Marker coordinate={route[0]} title="Старт" />
+      <MapView
+        ref={mapRef}
+        style={{width: Dimensions.get('window').width, height: Dimensions.get('window').height}}
+        mapType={mapType}
+        showsScale={Platform.OS === 'ios'}
+        initialRegion={{
+          latitude: route.length ? route[0].latitude : 60.9794,
+          longitude: route.length ? route[0].longitude : 27.5667,
+          latitudeDelta: 2,
+          longitudeDelta: 2,
+        }}>
+        {route.length > 0 && (
+          <>
+            <Polyline
+              coordinates={route}
+              strokeColor="#000"
+              strokeWidth={6}
+            />
+            <Marker coordinate={route[0]} title="Старт" />
                 <Marker coordinate={route[route.length - 1]} title="Финиш" />
               </>
             )}
@@ -90,16 +86,14 @@ export default function RouteMap({ route, distance, duration, loading, error, st
           pinColor="orange"
         />
       ))}
-          </MapView>
+      </MapView>
 
-          {/* Map Type Switcher Button - Only on iOS */}
-          {Platform.OS === 'ios' && (
-            <TouchableOpacity style={styles.mapTypeSwitcher} onPress={cycleMapType}>
-              <Text style={styles.mapTypeIcon}>{mapTypeLabels[mapType]}</Text>
-              <Text style={styles.mapTypeText}>{mapType}</Text>
-            </TouchableOpacity>
-          )}
-        </>
+      {/* Map Type Switcher Button - Only on iOS */}
+      {Platform.OS === 'ios' && (
+        <TouchableOpacity style={styles.mapTypeSwitcher} onPress={cycleMapType}>
+          <Text style={styles.mapTypeIcon}>{mapTypeLabels[mapType]}</Text>
+          <Text style={styles.mapTypeText}>{mapType}</Text>
+        </TouchableOpacity>
       )}
     </View>
   );

@@ -8,7 +8,7 @@ import LoadingAnimation from './LoadingAnimation';
 import { geocodeBothAddresses } from '../services/geocodeService';
 import { getDirections, getFuelPlan, decodePolyline } from '../services/routeService';
 import { RouteSegment, Station, PlanStop, Waypoint } from '../types';
-import { mockVehicleConfig } from '../data/mockVehicleData';
+import { mockVehicleConfig, mockVehicleConfigs } from '../data/mockVehicleData';
 
 export default function RoutePlanner() {
   // UI State
@@ -124,10 +124,10 @@ export default function RoutePlanner() {
       try {
         const planJson = await getFuelPlan({
           geometry: routeData.geometry,
-          fuelType: mockVehicleConfig.fuelType,
-          consumption: mockVehicleConfig.consumption,
-          tankCapacity: mockVehicleConfig.tankCapacity,
-          currentFuel: mockVehicleConfig.currentFuel,
+          fuelType: mockVehicleConfigs.lowFuel.fuelType,
+          consumption: mockVehicleConfigs.lowFuel.consumption,
+          tankCapacity: mockVehicleConfigs.lowFuel.tankCapacity,
+          currentFuel: mockVehicleConfigs.lowFuel.currentFuel,
           radiusMeters: searchRadius,
         });
         
@@ -137,14 +137,18 @@ export default function RoutePlanner() {
           setPlannedWaypoints([]);
           setPlanStops([]);
           setStations([]);
+          // Don't set error - will show green banner instead
+        } else if (planJson.feasible === false || planJson.cannotReachFirstStation) {
+          console.warn('[RoutePlanner] Cannot reach first station or not feasible:', planJson.message);
+          const msg = planJson.message || 'Insufficient fuel to reach first station';
+          const details = planJson.reachableDistance ? ` Max reachable: ${planJson.reachableDistance} km` : '';
+          setError(`⚠️ ${msg}${details}`);
+          setPlannedWaypoints([]);
+          setPlanStops([]);
+          setStations([]);
+          // Route stays visible on map
         } else if (planJson.waypoints) {
           console.log('[RoutePlanner] Plan feasible:', planJson.feasible, 'stops:', planJson.planStops?.length || 0);
-          
-          if (planJson.feasible === false) {
-            console.warn('[RoutePlanner] Not feasible:', planJson.message, planJson.details);
-            // Show warning but continue showing route
-            setError(`⚠️ ${planJson.message || 'Route planning issue'}`);
-          }
           
           setPlannedWaypoints(planJson.waypoints || []);
           setPlanStops(planJson.planStops || []);
@@ -228,7 +232,10 @@ export default function RoutePlanner() {
         </TouchableOpacity>
       </View>
 
-      {error && <Text style={styles.error}>{error}</Text>}
+      {/* Only show error if it's NOT a warning (warnings shown in banner below) */}
+      {error && !error.includes('⚠️') && !error.includes('✓') && (
+        <Text style={styles.error}>{error}</Text>
+      )}
 
       {/* Loading Animation */}
       {loading && <LoadingAnimation />}
@@ -286,9 +293,16 @@ export default function RoutePlanner() {
       </SidePanel>
 
       {/* Success Message for No Refueling */}
-      {planStops.length === 0 && route.length > 0 && !loading && (
+      {planStops.length === 0 && route.length > 0 && !loading && !error && (
         <View style={styles.noRefuelBanner}>
           <Text style={styles.noRefuelText}>✓ No refueling needed</Text>
+        </View>
+      )}
+      
+      {/* Warning Message for Insufficient Fuel */}
+      {route.length > 0 && error && error.includes('⚠️') && (
+        <View style={styles.warningBanner}>
+          <Text style={styles.warningText}>{error}</Text>
         </View>
       )}
     </View>
@@ -461,6 +475,27 @@ const styles = StyleSheet.create({
     color: '#fff',
     fontWeight: 'bold',
     fontSize: 14,
+    textAlign: 'center',
+  },
+  warningBanner: {
+    position: 'absolute',
+    bottom: 150,
+    left: 20,
+    right: 90,
+    backgroundColor: 'rgba(255, 152, 0, 0.95)',
+    padding: 12,
+    borderRadius: 12,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.3,
+    shadowRadius: 4,
+    elevation: 6,
+    zIndex: 97,
+  },
+  warningText: {
+    color: '#fff',
+    fontWeight: 'bold',
+    fontSize: 13,
     textAlign: 'center',
   },
 });
