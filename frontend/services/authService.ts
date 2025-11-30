@@ -1,40 +1,23 @@
-import AsyncStorage from "@react-native-async-storage/async-storage";
+import { authClient } from "./betterAuth";
 
-const BASE_URL = "http://YOUR_SERVER_IP:4000/api/auth"; 
-// If using emulator:
-// Android → http://10.0.2.2:4000/api/auth
-// iOS → http://localhost:4000/api/auth
-
+// LOGIN
 export const loginService = async (email: string, password: string) => {
-    const response = await fetch(`${BASE_URL}/login`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, password }),
-    });
+  const response = await authClient.signIn.email({ email, password });
 
-    const data = await response.json();
+  if (response.error) {
+    throw new Error(response.error?.message || "Login failed");
+  }
 
-    if (!response.ok) throw new Error(data.message || "Login failed");
-
-    const { accessToken, refreshToken, userId } = data;
-
-    await AsyncStorage.setItem("accessToken", accessToken);
-    await AsyncStorage.setItem("refreshToken", refreshToken);
-    await AsyncStorage.setItem("userId", userId);
-
-    return data;
+  return response.data;
 };
 
+// SIGNUP
 export const signupService = async (name: string, email: string, password: string) => {
-    const response = await fetch(`${BASE_URL}/signup`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name, email, password }),
-    });
+  const response = await authClient.signUp.email({ name, email, password });
 
-    const data = await response.json();
+  if (response.error) {
+    throw new Error(response.error?.message || "Signup failed");
+  }
 
-    if (!response.ok) throw new Error(data.message || "Signup failed");
-
-    return data;
+  return response.data;
 };

@@ -10,6 +10,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { useNavigation } from "@react-navigation/native";
 import { globalStyles } from "../styles/global";
 import { User } from "../utils/types.";
+import { authClient } from "../services/betterAuth";
 
 const userData: User = {
   id: 1,
@@ -38,6 +39,7 @@ const userData: User = {
 export default function ProfileScreen() {
   const navigation = useNavigation<any>();
   const [user, setUser] = useState<User>(userData);
+  const session = authClient.useSession();
 
   const handleEditProfile = () => Alert.alert("Edit Profile", "Feature coming soon!");
   const handleAddCar = () => Alert.alert("Add Car", "Feature coming soon!");
@@ -63,6 +65,8 @@ export default function ProfileScreen() {
       },
     ]);
   };
+
+  console.log("User session:", session.data);
 
   const initials = user.name.split(" ").map((n) => n[0]).join("").toUpperCase();
 

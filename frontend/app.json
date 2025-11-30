@@ -29,6 +29,7 @@
     "entryPoint": "./App.tsx",
     "plugins": [
       "expo-secure-store"
-    ]
+    ],
+    "scheme": "myapp"
   }
 }

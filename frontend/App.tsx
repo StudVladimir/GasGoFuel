@@ -6,6 +6,7 @@ import { RootStackParamList } from './utils/types.';
 import { View, Text, SafeAreaView, TextInput, Button, ActivityIndicator, StyleSheet, Switch, ScrollView } from 'react-native';
 import StepsList from './components/StepsList';
 import RouteMap from './components/RouteMap';
+import { startTokenRefresh } from './services/tokenRefresh';
 
 export default function App() {
   const [route, setRoute] = useState([]);
@@ -29,6 +30,10 @@ export default function App() {
     // keep loading false initially
     setLoading(false);
   }
+
+  useEffect(() => {
+    startTokenRefresh();
+  }, []);
 
   async function findRoute() {
     setError('');

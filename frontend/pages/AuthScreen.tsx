@@ -17,6 +17,7 @@ type AuthNav = StackNavigationProp<RootStackParamList, "Auth">;
 const AuthScreen = () => {
   const navigation = useNavigation<AuthNav>();
   const [isLogin, setIsLogin] = useState(true);
+  const [isLoading, setIsLoading] = useState(false);
   const [formData, setFormData] = useState({
     name: "",
     email: "",
@@ -28,18 +29,21 @@ const AuthScreen = () => {
   };
 
   const handleSubmit = async () => {
+    setIsLoading(true);
+
     try {
       if (isLogin) {
         await loginService(formData.email, formData.password);
       } else {
         await signupService(formData.name, formData.email, formData.password);
-        // After signup, auto login?
         await loginService(formData.email, formData.password);
       }
 
       navigation.navigate("Home");
     } catch (error: any) {
-      Alert.alert(error.message);
+      Alert.alert("Authentication Error", error.message);
+    } finally {
+      setIsLoading(false);
     }
   };
 
@@ -111,7 +115,7 @@ const AuthScreen = () => {
       {/* Buttons */}
       <TouchableOpacity style={globalStyles.mainButton} onPress={handleSubmit}>
         <Text style={globalStyles.mainButtonText}>
-          {isLogin ? "Login" : "Sign Up"}
+          {isLoading ? "Processing..." : isLogin ? "Login" : "Sign Up"}
         </Text>
       </TouchableOpacity>
 
@@ -121,9 +125,9 @@ const AuthScreen = () => {
         <View style={globalStyles.line} />
       </View>
 
-      <TouchableOpacity style={globalStyles.googleButton}>
+      {/* <TouchableOpacity style={globalStyles.googleButton}>
         <Text style={globalStyles.googleText}>🌐 Continue with Google</Text>
-      </TouchableOpacity>
+      </TouchableOpacity> */}
 
       <TouchableOpacity onPress={() => navigation.navigate("Home")}>
         <Text style={globalStyles.skipText}>Skip for now!</Text>
