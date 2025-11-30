@@ -95,3 +95,9 @@ export interface DirectionsResponse {
     }>;
   }>;
 }
+
+export type RootStackParamList = {
+  Authentication: undefined;
+  Home: undefined;
+  Profile: undefined;
+};

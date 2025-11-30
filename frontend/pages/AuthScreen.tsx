@@ -9,10 +9,10 @@ import {
 import { useNavigation } from "@react-navigation/native";
 import { StackNavigationProp } from "@react-navigation/stack";
 import { globalStyles } from "../styles/global";
-import { RootStackParamList } from "../utils/types.";
 import { loginService, signupService } from "../services/authService";
+import { RootStackParamList } from "../types";
 
-type AuthNav = StackNavigationProp<RootStackParamList, "Auth">;
+type AuthNav = StackNavigationProp<RootStackParamList, "Authentication">;
 
 const AuthScreen = () => {
   const navigation = useNavigation<AuthNav>();
@@ -113,7 +113,7 @@ const AuthScreen = () => {
       />
 
       {/* Buttons */}
-      <TouchableOpacity style={globalStyles.mainButton} onPress={handleSubmit}>
+      <TouchableOpacity style={globalStyles.mainButton} onPress={handleSubmit} disabled={isLoading}>
         <Text style={globalStyles.mainButtonText}>
           {isLoading ? "Processing..." : isLogin ? "Login" : "Sign Up"}
         </Text>
