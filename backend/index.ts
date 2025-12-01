@@ -17,13 +17,19 @@ import planRoute from './routes/plan';
 
 
 const app = express();
-const PORT = 3000;
+const PORT = Number(process.env.PORT || 3000);
+const HOST = process.env.HOST || '0.0.0.0'
 
 app.use(cors());
-app.use(logger);
+
+const logger = (req: Request, res: Response, next: NextFunction) => {
+  console.log(`[${new Date().toISOString()}] ${req.method} ${req.originalUrl}`);
+  next();
+};
 
 app.all('/api/auth/{*any}', toNodeHandler(auth));
 
+app.use(logger)
 app.use(express.json());
 
 // Example endpoint
@@ -37,8 +43,8 @@ app.use('/api/geocode', geocodeRoute);
 app.use('/api/stations', stationsRoute);
 app.use('/api/plan', planRoute);
 
-app.listen(PORT, '0.0.0.0', () => {
-  console.log(`Backend running on http://localhost:${PORT}`);
+app.listen(PORT, HOST, () => {
+  console.log(`Backend running on http://${HOST}:${PORT}`);
 });
 
 
