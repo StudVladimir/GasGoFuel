@@ -1,4 +1,4 @@
-import express, { Request, Response } from 'express';
+import express, { Request, Response, NextFunction } from 'express';
 import cors from 'cors';
 import { toNodeHandler } from "better-auth/node";
 import { auth } from "./lib/auth";
@@ -11,12 +11,19 @@ import planRoute from './routes/plan';
 
 
 const app = express();
-const PORT = 3000;
+const PORT = Number(process.env.PORT || 3000);
+const HOST = process.env.HOST || '0.0.0.0'
 
 app.use(cors());
 
+const logger = (req: Request, res: Response, next: NextFunction) => {
+  console.log(`[${new Date().toISOString()}] ${req.method} ${req.originalUrl}`);
+  next();
+};
+
 app.all('/api/auth/{*any}', toNodeHandler(auth));
 
+app.use(logger)
 app.use(express.json());
 
 // Example endpoint
@@ -30,8 +37,8 @@ app.use('/api/geocode', geocodeRoute);
 app.use('/api/stations', stationsRoute);
 app.use('/api/plan', planRoute);
 
-app.listen(PORT, () => {
-  console.log(`Backend running on http://localhost:${PORT}`);
+app.listen(PORT, HOST, () => {
+  console.log(`Backend running on http://${HOST}:${PORT}`);
 });
 
 
