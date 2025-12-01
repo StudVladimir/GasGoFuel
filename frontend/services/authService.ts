@@ -16,6 +16,8 @@ export const signupService = async (name: string, email: string, password: strin
   const response = await authClient.signUp.email({ name, email, password });
 
   if (response.error) {
+    console.error(response.error);
+    
     throw new Error(response.error?.message || "Signup failed");
   }
 

@@ -33,8 +33,10 @@ RUN apt-get update && apt-get install -y \
     postgresql-client \
     && rm -rf /var/lib/apt/lists/*
 
+RUN npm install -g ts-node typescript
+
 # Default environment (override in docker-compose)
 ENV NODE_ENV=production
 
 # Run migrations + seeder
-CMD ["sh", "-c", "node index.js"]
+CMD ["sh", "-c", "ts-node index.ts"]
