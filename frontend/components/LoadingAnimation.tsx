@@ -131,6 +131,7 @@ const styles = StyleSheet.create({
     height: 80,
     justifyContent: 'center',
     marginBottom: 20,
+    overflow: 'hidden'
   },
   road: {
     width: '100%',
@@ -150,7 +151,7 @@ const styles = StyleSheet.create({
   },
   dash: {
     width: 20,
-    height: 4,
+    height: 3,
     backgroundColor: '#FFD700',
     borderRadius: 2,
   },

@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { View, Text, TextInput, StyleSheet, TouchableOpacity, Image, Keyboard } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { View, Text, TextInput, StyleSheet, TouchableOpacity, Image, Keyboard, Button } from 'react-native';
 import StepsList from './StepsList';
 import RouteMap from './RouteMap';
 import SidePanel from './SidePanel';
@@ -9,6 +9,8 @@ import { geocodeBothAddresses } from '../services/geocodeService';
 import { getDirections, getFuelPlan, decodePolyline } from '../services/routeService';
 import { RouteSegment, Station, PlanStop, Waypoint } from '../types';
 import { mockVehicleConfig, mockVehicleConfigs } from '../data/mockVehicleData';
+import Toast from 'react-native-toast-message';
+import { useNavigation } from "@react-navigation/native";
 
 export default function RoutePlanner() {
   // UI State
@@ -188,6 +190,23 @@ export default function RoutePlanner() {
     }
   }
 
+  // show login toast at the start
+  const navigation = useNavigation();
+
+  useEffect(() => {
+    Toast.show({
+      type: "info",
+      text1: "Login Required",
+      text2: "You need to log in to continue.",
+      position: "bottom",
+      autoHide: false, // Keep it visible until user dismisses
+      onPress: () => {
+        navigation.navigate("Authentication");
+        Toast.hide(); // User can dismiss manually
+      },
+    });
+  }, []);
+
   return (
     <View style={styles.container}>
       {/* Full-screen Map */}
@@ -305,6 +324,8 @@ export default function RoutePlanner() {
           <Text style={styles.warningText}>{error}</Text>
         </View>
       )}
+
+      <Toast />
     </View>
   );
 }
@@ -336,7 +357,7 @@ const styles = StyleSheet.create({
     position: 'absolute',
     top: 135,
     left: 20,
-    right: 160,
+    right: 20,
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: 'rgba(50, 50, 50, 0.9)',
@@ -370,17 +391,18 @@ const styles = StyleSheet.create({
     fontSize: 16,
     color: '#fff',
     padding: 0,
+    width: '100%'
   },
   searchButton: {
-    width: 48,
-    height: 48,
+    width: 40,
+    height: 40,
     borderRadius: 24,
-    backgroundColor: '#2196F3',
+    backgroundColor: '#767676ff',
     justifyContent: 'center',
     alignItems: 'center',
   },
   searchButtonText: {
-    fontSize: 22,
+    fontSize: 20,
   },
   loader: {
     position: 'absolute',
