@@ -9,7 +9,7 @@ WORKDIR /app
 # Copy package files
 COPY package*.json ./
 
-# Install deps (only production)
+# Install deps
 RUN npm install
 
 # Copy app code
@@ -33,8 +33,15 @@ RUN apt-get update && apt-get install -y \
 
 WORKDIR /app
 
+# deps 
+COPY --from=build /app/package*.json /app/
+
+RUN npm ci --omit=dev
+
 # Copy files from build stage
-COPY --from=build /app /app
+COPY --from=build /app/dist /app/dist
+COPY --from=build /app/generated /app/generated
+COPY --from=build /app/prisma /app/prisma
 
 # Default environment (override in docker-compose)
 ENV NODE_ENV=production
