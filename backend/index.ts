@@ -2,14 +2,6 @@ import express, { Request, Response, NextFunction } from 'express';
 import cors from 'cors';
 import { toNodeHandler } from "better-auth/node";
 import { auth } from "./lib/auth";
-
-function logger(req: Request, res: Response, next: NextFunction): void {
-  console.log(`${req.method} ${req.url}`);
-  next();
-}
-
-
-//
 import directionsRoute from './routes/directions';
 import geocodeRoute from './routes/geocode';
 import stationsRoute from './routes/stations';
