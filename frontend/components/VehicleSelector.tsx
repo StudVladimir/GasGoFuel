@@ -1,9 +1,14 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, Modal, FlatList, ActivityIndicator } from 'react-native';
+import { View, Text, TouchableOpacity, StyleSheet, Modal, FlatList, ActivityIndicator, TouchableWithoutFeedback, Alert, Animated } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import Swipeable from 'react-native-gesture-handler/Swipeable';
 import { Vehicle } from '../types/vehicle';
 import { vehicleService } from '../services/vehicleService';
 import { fetchWithCircuitBreaker } from '../utils/errorHandling';
+import AddVehicleModal from './AddVehicleModal';
+import { CreateVehicleDTO } from '../types/vehicle';
+import { useAuth } from '../contexts/AuthContext';
+import { authClient } from '../services/betterAuth';
 
 interface VehicleSelectorProps {
     selectedVehicle: Vehicle | null;
@@ -17,10 +22,14 @@ interface VehicleSelectorProps {
  * Shows as a dropdown/modal selector
  */
 export default function VehicleSelector({ selectedVehicle, onSelectVehicle, style }: VehicleSelectorProps) {
+    const { isAuthenticated } = useAuth();
     const [isModalVisible, setIsModalVisible] = useState(false);
+    const [isAddModalVisible, setIsAddModalVisible] = useState(false);
     const [vehicles, setVehicles] = useState<Vehicle[]>([]);
     const [loading, setLoading] = useState(false);
     const hasLoadedRef = useRef(false); // Prevent multiple loads
+    const { data: session } = authClient.useSession()
+
 
     // Reload vehicles when component mounts
     useEffect(() => {
@@ -40,10 +49,10 @@ export default function VehicleSelector({ selectedVehicle, onSelectVehicle, styl
     const loadVehicles = async () => {
         try {
             setLoading(true);
-
+            console.log(session);
             const data = await fetchWithCircuitBreaker(
                 'vehicles',
-                () => vehicleService.getVehicles(),
+                () => vehicleService.getVehicles(isAuthenticated), // Pass explicit auth state from hook
                 { maxRetries: 1 }
             );
 
@@ -80,25 +89,79 @@ export default function VehicleSelector({ selectedVehicle, onSelectVehicle, styl
         }
     };
 
-    const renderVehicleItem = ({ item }: { item: Vehicle }) => (
-        <TouchableOpacity
-            style={[
-                styles.vehicleItem,
-                selectedVehicle?.id === item.id && styles.selectedVehicleItem
-            ]}
-            onPress={() => handleSelectVehicle(item)}
-        >
-            <View style={styles.vehicleInfo}>
-                <Text style={styles.fuelIcon}>{getFuelTypeIcon(item.fuelType)}</Text>
-                <View style={styles.vehicleDetails}>
-                    <Text style={styles.vehicleName}>{item.engineType} {item.model}</Text>
-                    <Text style={styles.vehicleYear}>{item.efficiencyLPer100Km} L/100km</Text>
+    const handleDeleteVehicle = (vehicle: Vehicle) => {
+        Alert.alert(
+            "Delete Vehicle",
+            `Are you sure you want to delete ${vehicle.engineType} ${vehicle.model}?`,
+            [
+                { text: "Cancel", style: "cancel" },
+                {
+                    text: "Delete",
+                    style: "destructive",
+                    onPress: async () => {
+                        try {
+                            setLoading(true);
+                            await vehicleService.deleteVehicle(vehicle.id, isAuthenticated);
+                            await loadVehicles();
+                            // If deleted vehicle was selected, clear selection
+                            if (selectedVehicle?.id === vehicle.id) {
+                                onSelectVehicle(null as any); // Type assertion to bypass non-null constraint if strict
+                            }
+                        } catch (error) {
+                            console.error('Failed to delete vehicle', error);
+                            Alert.alert("Error", "Failed to delete vehicle");
+                        } finally {
+                            setLoading(false);
+                        }
+                    }
+                }
+            ]
+        );
+    };
+
+    const renderRightActions = (progress: any, dragX: any, item: Vehicle) => {
+        const scale = dragX.interpolate({
+            inputRange: [-100, 0],
+            outputRange: [1, 0],
+            extrapolate: 'clamp',
+        });
+
+        return (
+            <TouchableOpacity onPress={() => handleDeleteVehicle(item)}>
+                <View style={styles.deleteAction}>
+                    <Animated.Text style={[styles.deleteActionText, { transform: [{ scale }] }]}>
+                        Delete
+                    </Animated.Text>
+                    <Ionicons name="trash-outline" size={24} color="#fff" />
                 </View>
-            </View>
-            {selectedVehicle?.id === item.id && (
-                <Ionicons name="checkmark-circle" size={24} color="#4CAF50" />
-            )}
-        </TouchableOpacity>
+            </TouchableOpacity>
+        );
+    };
+
+    const renderVehicleItem = ({ item }: { item: Vehicle }) => (
+        <Swipeable
+            renderRightActions={(progress, dragX) => renderRightActions(progress, dragX, item)}
+            overshootRight={false}
+        >
+            <TouchableOpacity
+                style={[
+                    styles.vehicleItem,
+                    selectedVehicle?.id === item.id && styles.selectedVehicleItem
+                ]}
+                onPress={() => handleSelectVehicle(item)}
+            >
+                <View style={styles.vehicleInfo}>
+                    <Text style={styles.fuelIcon}>{getFuelTypeIcon(item.fuelType)}</Text>
+                    <View style={styles.vehicleDetails}>
+                        <Text style={styles.vehicleName}>{item.engineType} {item.model}</Text>
+                        <Text style={styles.vehicleYear}>{item.efficiencyLPer100Km} L/100km</Text>
+                    </View>
+                </View>
+                {selectedVehicle?.id === item.id && (
+                    <Ionicons name="checkmark-circle" size={24} color="#4CAF50" />
+                )}
+            </TouchableOpacity>
+        </Swipeable>
     );
 
     return (
@@ -129,34 +192,60 @@ export default function VehicleSelector({ selectedVehicle, onSelectVehicle, styl
                 transparent={true}
                 onRequestClose={() => setIsModalVisible(false)}
             >
-                <View style={styles.modalOverlay}>
-                    <View style={styles.modalContent}>
-                        <View style={styles.modalHeader}>
-                            <Text style={styles.modalTitle}>Select Vehicle</Text>
-                            <TouchableOpacity onPress={() => setIsModalVisible(false)}>
-                                <Ionicons name="close" size={24} color="#333" />
-                            </TouchableOpacity>
-                        </View>
+                <TouchableWithoutFeedback onPress={() => setIsModalVisible(false)}>
+                    <View style={styles.modalOverlay}>
+                        <TouchableWithoutFeedback onPress={(e) => e.stopPropagation()}>
+                            <View style={styles.modalContent}>
+                                <View style={styles.modalHeader}>
+                                    <Text style={styles.modalTitle}>Select Vehicle</Text>
+                                    <TouchableOpacity onPress={() => setIsModalVisible(false)}>
+                                        <Ionicons name="close" size={24} color="#333" />
+                                    </TouchableOpacity>
+                                </View>
 
-                        {loading ? (
-                            <ActivityIndicator size="large" color="#FF6B35" style={styles.loader} />
-                        ) : (
-                            <FlatList
-                                data={vehicles}
-                                renderItem={renderVehicleItem}
-                                keyExtractor={(item) => item.id}
-                                style={styles.vehicleList}
-                                ListEmptyComponent={
-                                    <View style={styles.emptyState}>
-                                        <Text style={styles.emptyText}>No vehicles added yet</Text>
-                                        <Text style={styles.emptySubtext}>Add a vehicle in your profile</Text>
-                                    </View>
-                                }
-                            />
-                        )}
+                                <TouchableOpacity
+                                    style={styles.addVehicleButton}
+                                    onPress={() => {
+                                        setIsModalVisible(false);
+                                        setIsAddModalVisible(true);
+                                    }}
+                                >
+                                    <Ionicons name="add-circle" size={20} color="#fff" />
+                                    <Text style={styles.addVehicleButtonText}>Add Vehicle</Text>
+                                </TouchableOpacity>
+
+                                {loading ? (
+                                    <ActivityIndicator size="large" color="#FF6B35" style={styles.loader} />
+                                ) : (
+                                    <FlatList
+                                        data={vehicles}
+                                        renderItem={renderVehicleItem}
+                                        keyExtractor={(item) => item.id}
+                                        style={styles.vehicleList}
+                                        ListEmptyComponent={
+                                            <View style={styles.emptyState}>
+                                                <Text style={styles.emptyText}>No vehicles added yet</Text>
+                                                <Text style={styles.emptySubtext}>Add a vehicle in your profile</Text>
+                                            </View>
+                                        }
+                                    />
+                                )}
+                            </View>
+                        </TouchableWithoutFeedback>
                     </View>
-                </View>
+                </TouchableWithoutFeedback>
             </Modal>
+
+            <AddVehicleModal
+                visible={isAddModalVisible}
+                onClose={() => setIsAddModalVisible(false)}
+                onAdd={async (dto) => {
+                    const newVehicle = await vehicleService.createVehicle(dto, isAuthenticated); // Pass explicit auth state from hook
+                    await loadVehicles();
+                    onSelectVehicle(newVehicle);
+                    setIsAddModalVisible(false);
+                }}
+            />
         </View>
     );
 }
@@ -202,12 +291,15 @@ const styles = StyleSheet.create({
         flex: 1,
         backgroundColor: 'rgba(0, 0, 0, 0.5)',
         justifyContent: 'flex-end',
+        width: '100%',
+        height: '100%',
     },
     modalContent: {
         backgroundColor: '#fff',
         borderTopLeftRadius: 20,
         borderTopRightRadius: 20,
-        maxHeight: '70%',
+        maxHeight: '80%',
+        width: '100%',
         paddingBottom: 20,
     },
     modalHeader: {
@@ -239,6 +331,22 @@ const styles = StyleSheet.create({
         backgroundColor: '#e8f5e9',
         borderWidth: 2,
         borderColor: '#4CAF50',
+    },
+    deleteAction: {
+        backgroundColor: '#dd2c00',
+        justifyContent: 'center',
+        alignItems: 'center',
+        width: 100,
+        height: '100%',
+        flexDirection: 'row',
+        marginBottom: 12,
+        borderRadius: 12,
+        marginLeft: 8,
+    },
+    deleteActionText: {
+        color: 'white',
+        fontWeight: '600',
+        padding: 5,
     },
     vehicleInfo: {
         flexDirection: 'row',
@@ -273,5 +381,20 @@ const styles = StyleSheet.create({
     emptySubtext: {
         fontSize: 14,
         color: '#999',
+    },
+    addVehicleButton: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'center',
+        backgroundColor: '#FF6B35',
+        margin: 16,
+        padding: 12,
+        borderRadius: 12,
+        gap: 8,
+    },
+    addVehicleButtonText: {
+        color: '#fff',
+        fontWeight: '600',
+        fontSize: 16,
     },
 });
