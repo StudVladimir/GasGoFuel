@@ -2,7 +2,6 @@ import React, { useState } from "react";
 import { View, Text, TextInput, TouchableOpacity, Alert } from "react-native";
 import { globalStyles } from "../styles/global";
 import { useNavigation } from "@react-navigation/native";
-import RecentSearches from "../components/RecentSearches";
 
 // Mock user data
 const userData = {
@@ -98,8 +97,6 @@ export default function TripPlannerScreen() {
           <Text style={globalStyles.buttonText}>Search Trip</Text>
         </TouchableOpacity>
       </View>
-
-      <RecentSearches />
     </View>
   );
 }

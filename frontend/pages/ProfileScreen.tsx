@@ -1,79 +1,97 @@
-import React, { useState } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import {
   View,
   Text,
   TouchableOpacity,
   ScrollView,
+  RefreshControl,
   Alert,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useNavigation } from "@react-navigation/native";
 import { globalStyles } from "../styles/global";
-import { User } from "../utils/types.";
-import { authClient } from "../services/betterAuth";
-
-const userData: User = {
-  id: 1,
-  name: "Matti Virtanen",
-  email: "matti@example.com",
-  cars: [
-    {
-      id: 1,
-      name: "Toyota Corolla",
-      year: 2020,
-      fuelType: "Bensiini",
-      consumption: "6.2 L/100km",
-      isDefault: true,
-    },
-    {
-      id: 2,
-      name: "Volkswagen Golf",
-      year: 2019,
-      fuelType: "Diesel",
-      consumption: "4.8 L/100km",
-      isDefault: false,
-    },
-  ],
-};
+import { useAuth } from "../contexts/AuthContext";
+import VehicleManagement from "../components/VehicleManagement";
+import AddVehicleModal from "../components/AddVehicleModal";
+import { vehicleService } from "../services/vehicleService";
+import { CreateVehicleDTO } from "../types/vehicle";
 
 export default function ProfileScreen() {
   const navigation = useNavigation<any>();
-  const [user, setUser] = useState<User>(userData);
-  const session = authClient.useSession();
+  const { user, isAuthenticated, logout, isLoading } = useAuth();
+  const [isAddModalVisible, setIsAddModalVisible] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+  const vehicleManagementRef = useRef<any>(null);
+
+  // Redirect to Home if not logged in (not to Authentication to avoid double modal)
+  React.useEffect(() => {
+    if (!isLoading && !isAuthenticated) {
+      navigation.navigate("Home");
+    }
+  }, [isAuthenticated, isLoading, navigation]);
+
+  // Show loading while checking auth
+  if (isLoading) {
+    return (
+      <View style={globalStyles.container}>
+        <Text style={globalStyles.title}>Loading...</Text>
+      </View>
+    );
+  }
+
+  // Show nothing if not authenticated (will redirect)
+  if (!user) {
+    return null;
+  }
 
   const handleEditProfile = () => Alert.alert("Edit Profile", "Feature coming soon!");
-  const handleAddCar = () => Alert.alert("Add Car", "Feature coming soon!");
 
-  const handleDeleteCar = (id: number) => {
-    const updatedCars = user.cars.filter((car) => car.id !== id);
-    setUser({ ...user, cars: updatedCars });
+  const handleAddVehicle = async (vehicleData: CreateVehicleDTO) => {
+    await vehicleService.createVehicle(vehicleData);
+    // Reload vehicles after adding
+    if (vehicleManagementRef.current?.loadVehicles) {
+      vehicleManagementRef.current.loadVehicles();
+    }
   };
 
-  const handleSetDefault = (id: number) => {
-    const updatedCars = user.cars.map((car) => ({
-      ...car,
-      isDefault: car.id === id,
-    }));
-    setUser({ ...user, cars: updatedCars });
+  const handleLogout = async () => {
+    try {
+      await logout();
+      navigation.navigate("Home");
+    } catch (error: any) {
+      Alert.alert("Logout Error", error.message);
+    }
   };
 
-  const handleLogout = () => {
-    Alert.alert("Logout", "Logging out...", [
-      {
-        text: "OK",
-        onPress: () => navigation.replace("Login"),
-      },
-    ]);
+  const handleRefresh = async () => {
+    setRefreshing(true);
+    try {
+      // Reload vehicles list
+      if (vehicleManagementRef.current?.loadVehicles) {
+        await vehicleManagementRef.current.loadVehicles();
+      }
+      // User profile data is already in context, no need to reload
+    } catch (error) {
+      console.error('Failed to refresh:', error);
+    } finally {
+      setRefreshing(false);
+    }
   };
 
-  console.log("User session:", session.data);
-
-  const initials = user.name.split(" ").map((n) => n[0]).join("").toUpperCase();
+  const initials = user.name.split(" ").map((n: string) => n[0]).join("").toUpperCase();
 
   return (
     <ScrollView
       style={globalStyles.container}
       contentContainerStyle={{ paddingBottom: 40 }}
+      refreshControl={
+        <RefreshControl
+          refreshing={refreshing}
+          onRefresh={handleRefresh}
+          tintColor="#FF6B35"
+          colors={['#FF6B35']}
+        />
+      }
     >
       <Text style={globalStyles.title}>Profile</Text>
       <Text style={globalStyles.subtitle}>Manage your account information</Text>
@@ -94,55 +112,18 @@ export default function ProfileScreen() {
         </TouchableOpacity>
       </View>
 
-      {/* Cars Section */}
-      <View style={globalStyles.card}>
-        <View style={globalStyles.cardHeader}>
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-            <Ionicons name="car-outline" size={25} color="#000" />
-            <Text style={globalStyles.mixSectionTitle}>
-              Cars ({user.cars.length})
-            </Text>
-          </View>
+      {/* Vehicle Management */}
+      <VehicleManagement
+        ref={vehicleManagementRef}
+        onAddVehicle={() => setIsAddModalVisible(true)}
+      />
 
-          <TouchableOpacity style={globalStyles.addCarButton} onPress={handleAddCar}>
-            <Text style={globalStyles.addCarText}>Add Car</Text>
-            <Ionicons name="add-outline" size={18} color="#fff" />
-          </TouchableOpacity>
-        </View>
-
-        {user.cars.map((car) => (
-          <View key={car.id} style={globalStyles.carCard}>
-            <View style={globalStyles.carHeader}>
-              <Text style={globalStyles.carName}>
-                {car.name} {car.isDefault && "⭐"}
-              </Text>
-              <View style={{ flexDirection: "row", gap: 12 }}>
-                <Ionicons name="eye-outline" size={18} color="#444" />
-                <TouchableOpacity onPress={() => handleDeleteCar(car.id)}>
-                  <Ionicons name="trash-outline" size={18} color="#c00" />
-                </TouchableOpacity>
-              </View>
-            </View>
-
-            <View style={globalStyles.carDetails}>
-              <Text style={globalStyles.carText}>{car.year}</Text>
-              <View style={globalStyles.fuelTag}>
-                <Text style={globalStyles.fuelText}>{car.fuelType}</Text>
-              </View>
-              <Text style={globalStyles.carText}>{car.consumption}</Text>
-            </View>
-
-            {!car.isDefault && (
-              <TouchableOpacity
-                style={globalStyles.defaultButton}
-                onPress={() => handleSetDefault(car.id)}
-              >
-                <Text style={globalStyles.defaultButtonText}>Set as Default</Text>
-              </TouchableOpacity>
-            )}
-          </View>
-        ))}
-      </View>
+      {/* Add Vehicle Modal */}
+      <AddVehicleModal
+        visible={isAddModalVisible}
+        onClose={() => setIsAddModalVisible(false)}
+        onAdd={handleAddVehicle}
+      />
 
       {/* Logout */}
       <TouchableOpacity style={globalStyles.logoutButton} onPress={handleLogout}>

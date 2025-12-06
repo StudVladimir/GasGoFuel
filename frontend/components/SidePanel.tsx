@@ -1,5 +1,6 @@
 import React, { useEffect, useRef } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, Animated, Dimensions, ScrollView, SafeAreaView } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, Animated, Dimensions, ScrollView } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
 interface SidePanelProps {
   isOpen: boolean;
@@ -19,7 +20,7 @@ export default function SidePanel({ isOpen, onClose, title, children }: SidePane
     if (isOpen) {
       setShouldRender(true);
     }
-    
+
     Animated.timing(slideAnim, {
       toValue: isOpen ? 0 : PANEL_WIDTH,
       duration: 300,

@@ -1,0 +1,40 @@
+import { Vehicle } from '../types/vehicle';
+
+export const mockVehicles: Vehicle[] = [
+    {
+        id: 'v1',
+        userId: 'user1',
+        engineType: 'Toyota',
+        model: 'Corolla',
+        fuelType: '95',
+        tankCapacityL: 50,
+        efficiencyLPer100Km: 6.5,
+        isDefault: true,
+        createdAt: new Date(Date.now() - 86400000 * 30).toISOString(),
+        updatedAt: new Date(Date.now() - 86400000 * 30).toISOString(),
+    },
+    {
+        id: 'v2',
+        userId: 'user1',
+        engineType: 'Volkswagen',
+        model: 'Golf',
+        fuelType: 'diesel',
+        tankCapacityL: 50,
+        efficiencyLPer100Km: 5.2,
+        isDefault: false,
+        createdAt: new Date(Date.now() - 86400000 * 60).toISOString(),
+        updatedAt: new Date(Date.now() - 86400000 * 60).toISOString(),
+    },
+    {
+        id: 'v3',
+        userId: 'user1',
+        engineType: 'Tesla',
+        model: 'Model 3',
+        fuelType: 'electric',
+        tankCapacityL: 75,
+        efficiencyLPer100Km: 15,
+        isDefault: false,
+        createdAt: new Date(Date.now() - 86400000 * 10).toISOString(),
+        updatedAt: new Date(Date.now() - 86400000 * 10).toISOString(),
+    },
+];

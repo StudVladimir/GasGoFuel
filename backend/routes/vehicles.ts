@@ -1,122 +1,310 @@
-// src/routes/vehicles.ts
-import express, { Request, Response, NextFunction } from 'express';
-import { Prisma, PrismaClient } from '@prisma/client';
-
-import { auth } from '../lib/auth';
-import { prisma } from '../lib/prisma';
-
-// import Decimal from "decimal.js";
+import express from 'express';
+import { requireAuth, AuthenticatedRequest } from '../middleware/auth';
+import {
+  validateRequired,
+  validatePositiveNumber,
+  validateStringLength,
+  validateEnum,
+} from '../utils/validation';
+import { ApiError, ApiSuccess } from '../types/api';
+import { vehicleService } from '../services/vehicleService';
 
 const router = express.Router();
 
-// If you prefer not to import prisma from a helper:
-// const prisma = new PrismaClient();
+// Allowed values
+const FUEL_TYPES = ['95', '98', 'diesel', 'electric'];
+const ENGINE_TYPES = ['gasoline', 'diesel', 'electric', 'hybrid'];
 
-// Extend Request to stash the session
-interface AuthedRequest extends Request {
-  session?: Awaited<ReturnType<typeof auth.api.getSession>>;
+/**
+ * Helper to create standard error response (DRY)
+ */
+function errorResponse(
+  error: string,
+  message: string,
+  details?: any
+): ApiError {
+  return { error, message, ...(details && { details }) };
 }
 
-// Middleware to require auth & attach session
-async function requireSession(
-  req: AuthedRequest,
-  res: Response,
-  next: NextFunction
-) {
-  try {
-    const session = await auth.api.getSession({
-      headers: req.headers as Record<string, string>,
-    });
-
-    if (!session || !session.user) {
-      return res.status(401).json({ error: 'Unauthorized' });
-    }
-
-    req.session = session;
-    next();
-  } catch (err) {
-    console.error('Error fetching session', err);
-    return res.status(500).json({ error: 'Failed to resolve session' });
-  }
+/**
+ * Helper to create standard success response (DRY)
+ */
+function successResponse<T>(data: T): ApiSuccess<T> {
+  return { success: true, data };
 }
-
-router.use(requireSession);
 
 /**
  * GET /api/vehicles
- * Return all vehicles for the currently authenticated user
+ * List all vehicles for the authenticated user
+ * Single Responsibility: Handle HTTP request/response only
  */
-router.get('/', async (req: AuthedRequest, res: Response) => {
+router.get('/', requireAuth, async (req: AuthenticatedRequest, res) => {
   try {
-    const userIdRaw = req.session!.user.id;
-    // adjust if your Better Auth user.id is already a number
-    const userId = typeof userIdRaw === 'string' ? parseInt(userIdRaw, 10) : userIdRaw;
-
-    const vehicles = await prisma.vehicle.findMany({
-      where: { user_id: userId },
-      orderBy: { id: 'asc' },
-    });
-
-    return res.json(vehicles);
+    const vehicles = await vehicleService.getUserVehicles(req.userId!);
+    res.json(successResponse({ vehicles }));
   } catch (err) {
-    console.error('Error fetching vehicles', err);
-    return res.status(500).json({ error: 'Failed to fetch vehicles' });
+    console.error('[Vehicles API] Error fetching vehicles:', err);
+    res
+      .status(500)
+      .json(errorResponse('Internal Server Error', 'Failed to fetch vehicles'));
   }
 });
 
 /**
  * POST /api/vehicles
- * Create a vehicle for the currently authenticated user
- *
- * Body:
- * {
- *   "engine_type": "string",
- *   "fuel_type": "string",
- *   "model": "string",
- *   "efficiency_l_per_100km": "6.50" // or 6.5
- * }
+ * Create a new vehicle
+ * Single Responsibility: Validate input, delegate to service
  */
-router.post('/', async (req: AuthedRequest, res: Response) => {
+router.post('/', requireAuth, async (req: AuthenticatedRequest, res) => {
   try {
-    const userIdRaw = req.session!.user.id;
-    const userId = typeof userIdRaw === 'string' ? parseInt(userIdRaw, 10) : userIdRaw;
+    const { engineType, fuelType, model, efficiencyLPer100Km, tankCapacityL, isDefault } =
+      req.body;
 
-    const {
-      engine_type,
-      fuel_type,
-      model,
-      efficiency_l_per_100km,
-    } = req.body as {
-      engine_type?: string;
-      fuel_type?: string;
-      model?: string;
-      efficiency_l_per_100km?: string | number;
-    };
-
-    if (!engine_type || !fuel_type || !model || efficiency_l_per_100km == null) {
-      return res.status(400).json({
-        error:
-          'engine_type, fuel_type, model, and efficiency_l_per_100km are required',
-      });
+    // Validation (KISS - simple, clear validation)
+    const requiredCheck = validateRequired(req.body, [
+      'engineType',
+      'fuelType',
+      'model',
+      'efficiencyLPer100Km',
+      'tankCapacityL',
+    ]);
+    if (!requiredCheck.valid) {
+      return res
+        .status(400)
+        .json(
+          errorResponse('Validation Error', 'Missing required fields', {
+            missing: requiredCheck.missing,
+          })
+        );
     }
 
-    // const efficiencyDecimal = new Decimal(efficiency_l_per_100km);
+    const modelCheck = validateStringLength(model, 'model', 1, 100);
+    if (!modelCheck.valid) {
+      return res
+        .status(400)
+        .json(errorResponse('Validation Error', modelCheck.error!));
+    }
 
-    const vehicle = await prisma.vehicle.create({
-      data: {
-        user_id: userId,
-        engine_type,
-        fuel_type,
-        model,
-        efficiency_l_per_100km: efficiency_l_per_100km.toString(),
-      },
+    const fuelTypeCheck = validateEnum(fuelType, 'fuelType', FUEL_TYPES);
+    if (!fuelTypeCheck.valid) {
+      return res
+        .status(400)
+        .json(errorResponse('Validation Error', fuelTypeCheck.error!));
+    }
+
+    // Validate engineType as string (make/brand name)
+    const engineTypeCheck = validateStringLength(engineType, 'engineType', 1, 50);
+    if (!engineTypeCheck.valid) {
+      return res
+        .status(400)
+        .json(errorResponse('Validation Error', engineTypeCheck.error!));
+    }
+
+    const efficiencyCheck = validatePositiveNumber(
+      efficiencyLPer100Km,
+      'efficiencyLPer100Km'
+    );
+    if (!efficiencyCheck.valid) {
+      return res
+        .status(400)
+        .json(errorResponse('Validation Error', efficiencyCheck.error!));
+    }
+
+    const tankCapacityLCheck = validatePositiveNumber(tankCapacityL, 'tankCapacityL');
+    if (!tankCapacityLCheck.valid) {
+      return res
+        .status(400)
+        .json(errorResponse('Validation Error', tankCapacityLCheck.error!));
+    }
+
+    // Validate tank capacity range
+    if (tankCapacityL < 20 || tankCapacityL > 150) {
+      return res.status(400).json(errorResponse('Validation Error', 'tankCapacityL must be between 20 and 150 liters'));
+    }
+
+    // Delegate to service layer
+    const vehicle = await vehicleService.createVehicle(req.userId!, {
+      engineType,
+      fuelType,
+      model,
+      efficiencyLPer100Km,
+      tankCapacityL,
+      isDefault,
     });
 
-    return res.status(201).json(vehicle);
+    res.status(201).json(successResponse({ vehicle }));
   } catch (err) {
-    console.error('Error creating vehicle', err);
-    return res.status(500).json({ error: 'Failed to create vehicle' });
+    console.error('[Vehicles API] Error creating vehicle:', err);
+    res
+      .status(500)
+      .json(errorResponse('Internal Server Error', 'Failed to create vehicle'));
   }
 });
+
+/**
+ * PUT /api/vehicles/:id
+ * Update a vehicle
+ * Single Responsibility: Validate, check ownership, delegate to service
+ */
+router.put('/:id', requireAuth, async (req: AuthenticatedRequest, res) => {
+  try {
+    const vehicleId = parseInt(req.params.id);
+    if (isNaN(vehicleId)) {
+      return res
+        .status(400)
+        .json(errorResponse('Validation Error', 'Invalid vehicle ID'));
+    }
+
+    // Check existence and ownership (service layer)
+    const existing = await vehicleService.getVehicleById(vehicleId);
+    if (!existing) {
+      return res
+        .status(404)
+        .json(errorResponse('Not Found', 'Vehicle not found'));
+    }
+
+    if (existing.userId !== req.userId) {
+      return res
+        .status(403)
+        .json(errorResponse('Forbidden', 'You do not own this vehicle'));
+    }
+
+    const { engineType, fuelType, model, efficiencyLPer100Km, isDefault } =
+      req.body;
+
+    // Validate if provided (KISS - only validate what's provided)
+    if (model) {
+      const modelCheck = validateStringLength(model, 'model', 1, 100);
+      if (!modelCheck.valid) {
+        return res
+          .status(400)
+          .json(errorResponse('Validation Error', modelCheck.error!));
+      }
+    }
+
+    if (fuelType) {
+      const fuelTypeCheck = validateEnum(fuelType, 'fuelType', FUEL_TYPES);
+      if (!fuelTypeCheck.valid) {
+        return res
+          .status(400)
+          .json(errorResponse('Validation Error', fuelTypeCheck.error!));
+      }
+    }
+
+    if (engineType) {
+      const engineTypeCheck = validateEnum(
+        engineType,
+        'engineType',
+        ENGINE_TYPES
+      );
+      if (!engineTypeCheck.valid) {
+        return res
+          .status(400)
+          .json(errorResponse('Validation Error', engineTypeCheck.error!));
+      }
+    }
+
+    if (efficiencyLPer100Km) {
+      const efficiencyCheck = validatePositiveNumber(
+        efficiencyLPer100Km,
+        'efficiencyLPer100Km'
+      );
+      if (!efficiencyCheck.valid) {
+        return res
+          .status(400)
+          .json(errorResponse('Validation Error', efficiencyCheck.error!));
+      }
+    }
+
+    // Delegate to service layer
+    const vehicle = await vehicleService.updateVehicle(
+      vehicleId,
+      req.userId!,
+      { engineType, fuelType, model, efficiencyLPer100Km, isDefault }
+    );
+
+    res.json(successResponse({ vehicle }));
+  } catch (err) {
+    console.error('[Vehicles API] Error updating vehicle:', err);
+    res
+      .status(500)
+      .json(errorResponse('Internal Server Error', 'Failed to update vehicle'));
+  }
+});
+
+/**
+ * DELETE /api/vehicles/:id
+ * Delete a vehicle
+ */
+router.delete('/:id', requireAuth, async (req: AuthenticatedRequest, res) => {
+  try {
+    const vehicleId = parseInt(req.params.id);
+    if (isNaN(vehicleId)) {
+      return res
+        .status(400)
+        .json(errorResponse('Validation Error', 'Invalid vehicle ID'));
+    }
+
+    // Check ownership
+    const isOwner = await vehicleService.checkOwnership(vehicleId, req.userId!);
+    if (!isOwner) {
+      return res
+        .status(404)
+        .json(errorResponse('Not Found', 'Vehicle not found'));
+    }
+
+    // Delegate to service
+    await vehicleService.deleteVehicle(vehicleId);
+
+    res.json(successResponse({ message: 'Vehicle deleted successfully' }));
+  } catch (err) {
+    console.error('[Vehicles API] Error deleting vehicle:', err);
+    res
+      .status(500)
+      .json(errorResponse('Internal Server Error', 'Failed to delete vehicle'));
+  }
+});
+
+/**
+ * PATCH /api/vehicles/:id/default
+ * Set a vehicle as default
+ */
+router.patch(
+  '/:id/default',
+  requireAuth,
+  async (req: AuthenticatedRequest, res) => {
+    try {
+      const vehicleId = parseInt(req.params.id);
+      if (isNaN(vehicleId)) {
+        return res
+          .status(400)
+          .json(errorResponse('Validation Error', 'Invalid vehicle ID'));
+      }
+
+      // Check ownership
+      const isOwner = await vehicleService.checkOwnership(
+        vehicleId,
+        req.userId!
+      );
+      if (!isOwner) {
+        return res
+          .status(404)
+          .json(errorResponse('Not Found', 'Vehicle not found'));
+      }
+
+      // Delegate to service
+      const vehicle = await vehicleService.setAsDefault(vehicleId, req.userId!);
+
+      res.json(successResponse({ vehicle }));
+    } catch (err) {
+      console.error('[Vehicles API] Error setting default vehicle:', err);
+      res
+        .status(500)
+        .json(
+          errorResponse('Internal Server Error', 'Failed to set default vehicle')
+        );
+    }
+  }
+);
 
 export default router;
