@@ -1,5 +1,6 @@
 import express, { Request, Response, NextFunction } from 'express';
 import cors from 'cors';
+import morgan from 'morgan';
 import { toNodeHandler } from "better-auth/node";
 import { auth } from "./lib/auth";
 import directionsRoute from './routes/directions';
@@ -12,16 +13,22 @@ const app = express();
 const PORT = Number(process.env.PORT || 3000);
 const HOST = process.env.HOST || '0.0.0.0'
 
-app.use(cors());
+app.use(
+  cors({
+    origin: "https://fueltrip.mobile", // Replace with your frontend's origin
+    methods: ["GET", "POST", "PUT", "DELETE"], // Specify allowed HTTP methods
+    credentials: true, // Allow credentials (cookies, authorization headers, etc.)
+  })
+);
 
-const logger = (req: Request, res: Response, next: NextFunction) => {
-  console.log(`[${new Date().toISOString()}] ${req.method} ${req.originalUrl}`);
-  next();
-};
+
+// Use morgan for HTTP request logging
+// 'dev' format: :method :url :status :response-time ms - :res[content-length]
+app.use(morgan('dev'));
 
 app.all('/api/auth/{*any}', toNodeHandler(auth));
 
-app.use(logger)
+
 app.use(express.json());
 
 // Example endpoint
