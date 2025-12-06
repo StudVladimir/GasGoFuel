@@ -4,10 +4,12 @@ import { prismaAdapter } from "better-auth/adapters/prisma";
 import { prisma } from '../lib/prisma';
 
 export const auth = betterAuth({
-    emailAndPassword: { 
-        enabled: true, 
-      }, 
+    emailAndPassword: {
+        enabled: true,
+    },
     database: prismaAdapter(prisma, {
-        provider: "postgresql", 
+        provider: "postgresql",
     }),
+    trustedOrigins: ["https://fueltrip.mobile", "http://localhost:3000"],
+
 });
