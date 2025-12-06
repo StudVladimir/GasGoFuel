@@ -61,7 +61,7 @@ export default function VehicleManagement({ onAddVehicle }: VehicleManagementPro
     const handleDelete = (vehicle: Vehicle) => {
         Alert.alert(
             'Delete Vehicle',
-            `Are you sure you want to delete ${vehicle.make} ${vehicle.model}?`,
+            `Are you sure you want to delete ${vehicle.engineType} ${vehicle.model}?`,
             [
                 { text: 'Cancel', style: 'cancel' },
                 {
@@ -74,7 +74,7 @@ export default function VehicleManagement({ onAddVehicle }: VehicleManagementPro
                             Toast.show({
                                 type: 'success',
                                 text1: 'Deleted',
-                                text2: `${vehicle.make} ${vehicle.model} removed`,
+                                text2: `${vehicle.engineType} ${vehicle.model} removed`,
                             });
                         } catch (error) {
                             console.error('Failed to delete vehicle:', error);
@@ -125,8 +125,8 @@ export default function VehicleManagement({ onAddVehicle }: VehicleManagementPro
                             <View style={styles.vehicleInfo}>
                                 <Text style={styles.fuelIcon}>{getFuelTypeIcon(item.fuelType)}</Text>
                                 <View style={styles.vehicleDetails}>
-                                    <Text style={styles.vehicleName}>{item.make} {item.model}</Text>
-                                    <Text style={styles.vehicleYear}>{item.year}</Text>
+                                    <Text style={styles.vehicleName}>{item.engineType} {item.model}</Text>
+                                    <Text style={styles.vehicleYear}>{item.efficiencyLPer100Km} L/100km</Text>
                                 </View>
                             </View>
                             <TouchableOpacity
@@ -147,12 +147,12 @@ export default function VehicleManagement({ onAddVehicle }: VehicleManagementPro
                                 <Text style={styles.specValue}>{item.fuelType}</Text>
                             </View>
                             <View style={styles.specItem}>
-                                <Text style={styles.specLabel}>Consumption</Text>
-                                <Text style={styles.specValue}>{item.fuelConsumption} L/100km</Text>
+                                <Text style={styles.specLabel}>Efficiency</Text>
+                                <Text style={styles.specValue}>{item.efficiencyLPer100Km} L/100km</Text>
                             </View>
                             <View style={styles.specItem}>
                                 <Text style={styles.specLabel}>Tank</Text>
-                                <Text style={styles.specValue}>{item.tankCapacity}L</Text>
+                                <Text style={styles.specValue}>{item.tankCapacityL} L</Text>
                             </View>
                         </View>
 

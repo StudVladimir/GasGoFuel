@@ -1,9 +1,10 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import {
   View,
   Text,
   TouchableOpacity,
   ScrollView,
+  RefreshControl,
   Alert,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
@@ -19,6 +20,8 @@ export default function ProfileScreen() {
   const navigation = useNavigation<any>();
   const { user, isAuthenticated, logout, isLoading } = useAuth();
   const [isAddModalVisible, setIsAddModalVisible] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+  const vehicleManagementRef = useRef<any>(null);
 
   // Redirect to Home if not logged in (not to Authentication to avoid double modal)
   React.useEffect(() => {
@@ -45,7 +48,10 @@ export default function ProfileScreen() {
 
   const handleAddVehicle = async (vehicleData: CreateVehicleDTO) => {
     await vehicleService.createVehicle(vehicleData);
-    // VehicleManagement component will auto-refresh
+    // Reload vehicles after adding
+    if (vehicleManagementRef.current?.loadVehicles) {
+      vehicleManagementRef.current.loadVehicles();
+    }
   };
 
   const handleLogout = async () => {
@@ -57,12 +63,35 @@ export default function ProfileScreen() {
     }
   };
 
+  const handleRefresh = async () => {
+    setRefreshing(true);
+    try {
+      // Reload vehicles list
+      if (vehicleManagementRef.current?.loadVehicles) {
+        await vehicleManagementRef.current.loadVehicles();
+      }
+      // User profile data is already in context, no need to reload
+    } catch (error) {
+      console.error('Failed to refresh:', error);
+    } finally {
+      setRefreshing(false);
+    }
+  };
+
   const initials = user.name.split(" ").map((n: string) => n[0]).join("").toUpperCase();
 
   return (
     <ScrollView
       style={globalStyles.container}
       contentContainerStyle={{ paddingBottom: 40 }}
+      refreshControl={
+        <RefreshControl
+          refreshing={refreshing}
+          onRefresh={handleRefresh}
+          tintColor="#FF6B35"
+          colors={['#FF6B35']}
+        />
+      }
     >
       <Text style={globalStyles.title}>Profile</Text>
       <Text style={globalStyles.subtitle}>Manage your account information</Text>
@@ -84,7 +113,10 @@ export default function ProfileScreen() {
       </View>
 
       {/* Vehicle Management */}
-      <VehicleManagement onAddVehicle={() => setIsAddModalVisible(true)} />
+      <VehicleManagement
+        ref={vehicleManagementRef}
+        onAddVehicle={() => setIsAddModalVisible(true)}
+      />
 
       {/* Add Vehicle Modal */}
       <AddVehicleModal

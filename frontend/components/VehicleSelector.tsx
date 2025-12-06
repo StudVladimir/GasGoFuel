@@ -1,8 +1,9 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet, Modal, FlatList, ActivityIndicator } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Vehicle } from '../types/vehicle';
 import { vehicleService } from '../services/vehicleService';
+import { fetchWithCircuitBreaker } from '../utils/errorHandling';
 
 interface VehicleSelectorProps {
     selectedVehicle: Vehicle | null;
@@ -19,24 +20,45 @@ export default function VehicleSelector({ selectedVehicle, onSelectVehicle, styl
     const [isModalVisible, setIsModalVisible] = useState(false);
     const [vehicles, setVehicles] = useState<Vehicle[]>([]);
     const [loading, setLoading] = useState(false);
+    const hasLoadedRef = useRef(false); // Prevent multiple loads
 
+    // Reload vehicles when component mounts
     useEffect(() => {
-        loadVehicles();
+        if (!hasLoadedRef.current) {
+            hasLoadedRef.current = true;
+            loadVehicles();
+        }
     }, []);
+
+    // Reload vehicles when modal becomes visible (to sync with Profile changes)
+    useEffect(() => {
+        if (isModalVisible) {
+            loadVehicles();
+        }
+    }, [isModalVisible]);
 
     const loadVehicles = async () => {
         try {
             setLoading(true);
-            const data = await vehicleService.getVehicles();
-            setVehicles(data);
 
-            // Auto-select default vehicle if none selected
-            if (!selectedVehicle && data.length > 0) {
-                const defaultVehicle = data.find(v => v.isDefault) || data[0];
-                onSelectVehicle(defaultVehicle);
+            const data = await fetchWithCircuitBreaker(
+                'vehicles',
+                () => vehicleService.getVehicles(),
+                { maxRetries: 1 }
+            );
+
+            if (data) {
+                setVehicles(data);
+
+                // Auto-select default vehicle if none selected
+                if (!selectedVehicle && data.length > 0) {
+                    const defaultVehicle = data.find(v => v.isDefault) || data[0];
+                    onSelectVehicle(defaultVehicle);
+                }
             }
         } catch (error) {
             console.error('Failed to load vehicles:', error);
+            // Silent fail for vehicle selector
         } finally {
             setLoading(false);
         }
@@ -49,10 +71,11 @@ export default function VehicleSelector({ selectedVehicle, onSelectVehicle, styl
 
     const getFuelTypeIcon = (fuelType: string) => {
         switch (fuelType) {
-            case 'petrol': return '⛽';
+            case '95':
+            case '98':
+                return '⛽';
             case 'diesel': return '🛢️';
             case 'electric': return '🔋';
-            case 'hybrid': return '⚡';
             default: return '🚗';
         }
     };
@@ -68,8 +91,8 @@ export default function VehicleSelector({ selectedVehicle, onSelectVehicle, styl
             <View style={styles.vehicleInfo}>
                 <Text style={styles.fuelIcon}>{getFuelTypeIcon(item.fuelType)}</Text>
                 <View style={styles.vehicleDetails}>
-                    <Text style={styles.vehicleName}>{item.make} {item.model}</Text>
-                    <Text style={styles.vehicleYear}>{item.year} • {item.fuelConsumption} L/100km</Text>
+                    <Text style={styles.vehicleName}>{item.engineType} {item.model}</Text>
+                    <Text style={styles.vehicleYear}>{item.efficiencyLPer100Km} L/100km</Text>
                 </View>
             </View>
             {selectedVehicle?.id === item.id && (
@@ -92,7 +115,7 @@ export default function VehicleSelector({ selectedVehicle, onSelectVehicle, styl
                         <Text style={styles.label}>Vehicle</Text>
                         <Text style={styles.selectedText}>
                             {selectedVehicle
-                                ? `${selectedVehicle.make} ${selectedVehicle.model}`
+                                ? `${selectedVehicle.engineType} ${selectedVehicle.model}`
                                 : 'Select vehicle'}
                         </Text>
                     </View>

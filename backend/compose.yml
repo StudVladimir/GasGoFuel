@@ -62,7 +62,7 @@ services:
         condition: service_completed_successfully
     environment:
       DATABASE_URL: "postgresql://postgres:postgres@db:5432/fueltrip?schema=public"
-      NODE_ENV: "production"
+      NODE_ENV: "development"
     env_file:
       - .env
     ports:

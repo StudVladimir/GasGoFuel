@@ -1,83 +1,147 @@
 import { SearchHistoryItem, SearchHistoryResponse } from '../types/searchHistory';
-import { mockSearchHistory } from '../data/mockSearchHistory';
+import { config } from '../config';
+import { authClient } from './betterAuth';
+
+const API_URL = `${config.baseUrl}/api`;
 
 /**
  * Search History Service - Handles search history operations
- * Following Single Responsibility Principle
- * Pagination-ready for infinite scroll
+ * Uses Better Auth's getCookie() for authenticated requests
  */
 class SearchHistoryService {
-    private history: SearchHistoryItem[] = [...mockSearchHistory];
+    /**
+     * Get authenticated headers with cookies
+     */
+    private getAuthHeaders(): HeadersInit {
+        const cookies = authClient.getCookie();
+        return {
+            'Content-Type': 'application/json',
+            ...(cookies ? { 'Cookie': cookies } : {}),
+        };
+    }
 
     /**
      * Get paginated search history
      * @param page - Page number (1-indexed)
      * @param limit - Items per page
      */
-    async getSearchHistory(page: number = 1, limit: number = 10): Promise<SearchHistoryResponse> {
-        await new Promise(resolve => setTimeout(resolve, 300));
+    async getSearchHistory(
+        page: number = 1,
+        limit: number = 10
+    ): Promise<SearchHistoryResponse> {
+        try {
+            const offset = (page - 1) * limit;
+            const response = await fetch(
+                `${API_URL}/search-history?limit=${limit}&offset=${offset}`,
+                {
+                    method: 'GET',
+                    headers: this.getAuthHeaders(),
+                    credentials: 'omit', // Don't use 'include' - we set cookies manually
+                }
+            );
 
-        const startIndex = (page - 1) * limit;
-        const endIndex = startIndex + limit;
-        const paginatedData = this.history.slice(startIndex, endIndex);
+            if (!response.ok) {
+                throw new Error(`Failed to fetch search history: ${response.statusText}`);
+            }
 
-        return {
-            data: paginatedData,
-            pagination: {
-                page,
-                limit,
-                total: this.history.length,
-                hasMore: endIndex < this.history.length,
-            },
-        };
+            const result = await response.json();
+
+            // Convert backend pagination format to frontend format
+            return {
+                data: result.data || [],
+                pagination: {
+                    page,
+                    limit: result.pagination.limit,
+                    total: result.pagination.total,
+                    hasMore: result.pagination.hasMore,
+                },
+            };
+        } catch (error) {
+            console.error('[SearchHistoryService] Error fetching history:', error);
+            throw error;
+        }
     }
 
     /**
      * Add a new search to history
      */
-    async addSearchHistory(item: Omit<SearchHistoryItem, 'id' | 'userId' | 'createdAt'>): Promise<SearchHistoryItem> {
-        await new Promise(resolve => setTimeout(resolve, 200));
+    async addSearchHistory(
+        item: Omit<SearchHistoryItem, 'id' | 'userId' | 'createdAt'>
+    ): Promise<SearchHistoryItem> {
+        try {
+            const response = await fetch(`${API_URL}/search-history`, {
+                method: 'POST',
+                headers: this.getAuthHeaders(),
+                credentials: 'omit',
+                body: JSON.stringify(item),
+            });
 
-        const newItem: SearchHistoryItem = {
-            ...item,
-            id: `s${Date.now()}`,
-            userId: 'user1', // TODO: Get from auth context
-            createdAt: new Date().toISOString(),
-        };
+            if (!response.ok) {
+                const error = await response.json();
+                throw new Error(error.message || 'Failed to add search history');
+            }
 
-        // Add to beginning of array (most recent first)
-        this.history.unshift(newItem);
-        return newItem;
+            const result = await response.json();
+            return result.data.entry;
+        } catch (error) {
+            console.error('[SearchHistoryService] Error adding history:', error);
+            throw error;
+        }
     }
 
     /**
      * Delete a specific search from history
      */
     async deleteSearchHistory(id: string): Promise<void> {
-        await new Promise(resolve => setTimeout(resolve, 200));
+        try {
+            const response = await fetch(`${API_URL}/search-history/${id}`, {
+                method: 'DELETE',
+                headers: this.getAuthHeaders(),
+                credentials: 'omit',
+            });
 
-        const index = this.history.findIndex(h => h.id === id);
-        if (index === -1) {
-            throw new Error('Search history not found');
+            if (!response.ok) {
+                const error = await response.json();
+                throw new Error(error.message || 'Failed to delete search history');
+            }
+        } catch (error) {
+            console.error('[SearchHistoryService] Error deleting history:', error);
+            throw error;
         }
-
-        this.history.splice(index, 1);
     }
 
     /**
      * Clear all search history
      */
     async clearAllHistory(): Promise<void> {
-        await new Promise(resolve => setTimeout(resolve, 200));
-        this.history = [];
+        try {
+            const response = await fetch(`${API_URL}/search-history`, {
+                method: 'DELETE',
+                headers: this.getAuthHeaders(),
+                credentials: 'omit',
+            });
+
+            if (!response.ok) {
+                const error = await response.json();
+                throw new Error(error.message || 'Failed to clear search history');
+            }
+        } catch (error) {
+            console.error('[SearchHistoryService] Error clearing history:', error);
+            throw error;
+        }
     }
 
     /**
      * Get recent searches (first page only)
      */
     async getRecentSearches(limit: number = 5): Promise<SearchHistoryItem[]> {
-        await new Promise(resolve => setTimeout(resolve, 150));
-        return this.history.slice(0, limit);
+        try {
+            const response = await this.getSearchHistory(1, limit);
+            return response.data;
+        } catch (error) {
+            console.error('[SearchHistoryService] Error fetching recent searches:', error);
+            return []; // Return empty array on error for graceful degradation
+        }
     }
 }
 

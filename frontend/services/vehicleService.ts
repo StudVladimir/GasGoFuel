@@ -1,101 +1,132 @@
 import { Vehicle, CreateVehicleDTO, UpdateVehicleDTO } from '../types/vehicle';
-import { mockVehicles } from '../data/mockVehicles';
+import { config } from '../config';
+import { authClient } from './betterAuth';
+
+const API_URL = `${config.baseUrl}/api`;
 
 /**
  * Vehicle Service - Handles all vehicle-related operations
- * Following Single Responsibility Principle
+ * Uses Better Auth's getCookie() for authenticated requests
  */
 class VehicleService {
-    private vehicles: Vehicle[] = [...mockVehicles];
+    /**
+     * Get authenticated headers with cookies
+     */
+    private getAuthHeaders(): HeadersInit {
+        const cookies = authClient.getCookie();
+        return {
+            'Content-Type': 'application/json',
+            ...(cookies ? { 'Cookie': cookies } : {}),
+        };
+    }
 
     /**
      * Get all vehicles for the current user
      */
     async getVehicles(): Promise<Vehicle[]> {
-        // Simulate API delay
-        await new Promise(resolve => setTimeout(resolve, 300));
-        return [...this.vehicles];
+        try {
+            const response = await fetch(`${API_URL}/vehicles`, {
+                method: 'GET',
+                headers: this.getAuthHeaders(),
+                credentials: 'omit', // Don't use 'include' - we set cookies manually
+            });
+
+            if (!response.ok) {
+                throw new Error(`Failed to fetch vehicles: ${response.statusText}`);
+            }
+
+            const data = await response.json();
+            return data.data?.vehicles || [];
+        } catch (error) {
+            console.error('[VehicleService] Error fetching vehicles:', error);
+            throw error;
+        }
     }
 
     /**
      * Get the default vehicle
      */
     async getDefaultVehicle(): Promise<Vehicle | null> {
-        await new Promise(resolve => setTimeout(resolve, 100));
-        return this.vehicles.find(v => v.isDefault) || null;
+        const vehicles = await this.getVehicles();
+        return vehicles.find((v) => v.isDefault) || null;
     }
 
     /**
      * Get a specific vehicle by ID
      */
     async getVehicleById(id: string): Promise<Vehicle | null> {
-        await new Promise(resolve => setTimeout(resolve, 100));
-        return this.vehicles.find(v => v.id === id) || null;
+        const vehicles = await this.getVehicles();
+        return vehicles.find((v) => v.id === id) || null;
     }
 
     /**
      * Create a new vehicle
      */
     async createVehicle(data: CreateVehicleDTO): Promise<Vehicle> {
-        await new Promise(resolve => setTimeout(resolve, 300));
+        try {
+            const response = await fetch(`${API_URL}/vehicles`, {
+                method: 'POST',
+                headers: this.getAuthHeaders(),
+                credentials: 'omit',
+                body: JSON.stringify(data),
+            });
 
-        const newVehicle: Vehicle = {
-            id: `v${Date.now()}`,
-            userId: 'user1', // TODO: Get from auth context
-            ...data,
-            isDefault: this.vehicles.length === 0, // First vehicle is default
-            createdAt: new Date().toISOString(),
-            updatedAt: new Date().toISOString(),
-        };
+            if (!response.ok) {
+                const error = await response.json();
+                throw new Error(error.message || 'Failed to create vehicle');
+            }
 
-        this.vehicles.push(newVehicle);
-        return newVehicle;
+            const result = await response.json();
+            return result.data.vehicle;
+        } catch (error) {
+            console.error('[VehicleService] Error creating vehicle:', error);
+            throw error;
+        }
     }
 
     /**
      * Update an existing vehicle
      */
     async updateVehicle(id: string, data: UpdateVehicleDTO): Promise<Vehicle> {
-        await new Promise(resolve => setTimeout(resolve, 300));
-
-        const index = this.vehicles.findIndex(v => v.id === id);
-        if (index === -1) {
-            throw new Error('Vehicle not found');
-        }
-
-        // If setting as default, unset all others
-        if (data.isDefault) {
-            this.vehicles.forEach(v => {
-                v.isDefault = false;
+        try {
+            const response = await fetch(`${API_URL}/vehicles/${id}`, {
+                method: 'PUT',
+                headers: this.getAuthHeaders(),
+                credentials: 'omit',
+                body: JSON.stringify(data),
             });
+
+            if (!response.ok) {
+                const error = await response.json();
+                throw new Error(error.message || 'Failed to update vehicle');
+            }
+
+            const result = await response.json();
+            return result.data.vehicle;
+        } catch (error) {
+            console.error('[VehicleService] Error updating vehicle:', error);
+            throw error;
         }
-
-        this.vehicles[index] = {
-            ...this.vehicles[index],
-            ...data,
-            updatedAt: new Date().toISOString(),
-        };
-
-        return this.vehicles[index];
     }
 
     /**
      * Delete a vehicle
      */
     async deleteVehicle(id: string): Promise<void> {
-        await new Promise(resolve => setTimeout(resolve, 300));
+        try {
+            const response = await fetch(`${API_URL}/vehicles/${id}`, {
+                method: 'DELETE',
+                headers: this.getAuthHeaders(),
+                credentials: 'omit',
+            });
 
-        const index = this.vehicles.findIndex(v => v.id === id);
-        if (index === -1) {
-            throw new Error('Vehicle not found');
-        }
-
-        const wasDefault = this.vehicles[index].isDefault;
-        this.vehicles.splice(index, 1);
-
-        // If deleted vehicle was default, set first remaining as default
-        if (wasDefault && this.vehicles.length > 0) {
-            this.vehicles[0].isDefault = true;
+            if (!response.ok) {
+                const error = await response.json();
+                throw new Error(error.message || 'Failed to delete vehicle');
+            }
+        } catch (error) {
+            console.error('[VehicleService] Error deleting vehicle:', error);
+            throw error;
         }
     }
 
@@ -103,7 +134,24 @@ class VehicleService {
      * Set a vehicle as default
      */
     async setDefaultVehicle(id: string): Promise<Vehicle> {
-        return this.updateVehicle(id, { isDefault: true });
+        try {
+            const response = await fetch(`${API_URL}/vehicles/${id}/default`, {
+                method: 'PATCH',
+                headers: this.getAuthHeaders(),
+                credentials: 'omit',
+            });
+
+            if (!response.ok) {
+                const error = await response.json();
+                throw new Error(error.message || 'Failed to set default vehicle');
+            }
+
+            const result = await response.json();
+            return result.data.vehicle;
+        } catch (error) {
+            console.error('[VehicleService] Error setting default vehicle:', error);
+            throw error;
+        }
     }
 }
 

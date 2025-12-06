@@ -1,8 +1,9 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet, ScrollView } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { SearchHistoryItem } from '../types/searchHistory';
 import { searchHistoryService } from '../services/searchHistoryService';
+import { fetchWithCircuitBreaker, isAuthError } from '../utils/errorHandling';
 
 interface RecentSearchesProps {
   onUseSearch: (item: SearchHistoryItem) => void;
@@ -17,17 +18,29 @@ interface RecentSearchesProps {
 export default function RecentSearches({ onUseSearch, limit = 3 }: RecentSearchesProps) {
   const [searches, setSearches] = useState<SearchHistoryItem[]>([]);
   const [isExpanded, setIsExpanded] = useState(false);
+  const hasLoadedRef = useRef(false); // Prevent multiple loads
 
   useEffect(() => {
-    loadRecentSearches();
+    if (!hasLoadedRef.current) {
+      hasLoadedRef.current = true;
+      loadRecentSearches();
+    }
   }, []);
 
   const loadRecentSearches = async () => {
     try {
-      const recent = await searchHistoryService.getRecentSearches(limit);
-      setSearches(recent);
-    } catch (error) {
+      const recent = await fetchWithCircuitBreaker(
+        'recent-searches',
+        () => searchHistoryService.getRecentSearches(limit),
+        { maxRetries: 1 }
+      );
+
+      if (recent) {
+        setSearches(recent);
+      }
+    } catch (error: any) {
       console.error('Failed to load recent searches:', error);
+      // Silent fail - don't show error to user
     }
   };
 

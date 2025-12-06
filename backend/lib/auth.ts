@@ -1,15 +1,29 @@
 import { betterAuth } from "better-auth";
 import { prismaAdapter } from "better-auth/adapters/prisma";
-// If your Prisma file is located elsewhere, you can change the path
+import { expo } from "@better-auth/expo";
 import { prisma } from '../lib/prisma';
 
 export const auth = betterAuth({
-    emailAndPassword: {
-        enabled: true,
-    },
+    baseURL: process.env.BETTER_AUTH_URL || 'http://192.168.1.109:3000',
+    secret: process.env.BETTER_AUTH_SECRET || 'HbLKtIB7kXBufI2sCpiNit7T3gDQcywf',
     database: prismaAdapter(prisma, {
         provider: "postgresql",
     }),
-    trustedOrigins: ["https://fueltrip.mobile", "http://localhost:3000"],
-
+    emailAndPassword: {
+        enabled: true,
+    },
+    plugins: [
+        expo(), // Add Expo plugin for mobile support
+    ],
+    trustedOrigins: [
+        "https://fueltrip.mobile",
+        "fueltrip://", // Add app scheme for deep linking
+        ...(process.env.NODE_ENV === "development" ? [
+            "exp://*/*",                 // Trust all Expo development URLs
+            "exp://10.0.0.*:*/*",        // Trust 10.0.0.x IP range
+            "exp://192.168.*.*:*/*",     // Trust 192.168.x.x IP range
+            "exp://172.*.*.*:*/*",       // Trust 172.x.x.x IP range
+            "exp://localhost:*/*"        // Trust localhost
+        ] : [])
+    ],
 });

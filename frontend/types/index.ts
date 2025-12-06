@@ -100,6 +100,8 @@ export type RootStackParamList = {
   Home: {
     origin?: string;
     destination?: string;
+    originCoords?: { latitude: number; longitude: number };
+    destinationCoords?: { latitude: number; longitude: number };
     vehicleId?: string;
   } | undefined;
   Authentication: undefined;

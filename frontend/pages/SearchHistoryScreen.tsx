@@ -17,11 +17,12 @@ export default function SearchHistoryScreen() {
     const navigation = useNavigation<SearchHistoryScreenNavigationProp>();
 
     const handleUseSearch = (item: SearchHistoryItem) => {
-        // Navigate back to Home with search data
+        // Navigate back to Home (Route Planner) with search data
         navigation.navigate('Home', {
             origin: item.origin,
             destination: item.destination,
-            vehicleId: item.vehicleId,
+            originCoords: item.originCoords,
+            destinationCoords: item.destinationCoords,
         });
     };
 

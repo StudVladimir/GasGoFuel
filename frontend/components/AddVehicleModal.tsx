@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { View, Text, TextInput, TouchableOpacity, StyleSheet, Modal, ScrollView, Alert } from 'react-native';
+import { View, Text, TextInput, TouchableOpacity, StyleSheet, Modal, ScrollView, Alert, KeyboardAvoidingView, Platform } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import Toast from 'react-native-toast-message';
 import { CreateVehicleDTO } from '../types/vehicle';
@@ -11,10 +11,10 @@ interface AddVehicleModalProps {
 }
 
 const FUEL_TYPES = [
-    { value: 'petrol', label: 'Petrol', icon: '⛽' },
+    { value: '95', label: 'Petrol 95', icon: '⛽' },
+    { value: '98', label: 'Petrol 98', icon: '⛽' },
     { value: 'diesel', label: 'Diesel', icon: '🛢️' },
     { value: 'electric', label: 'Electric', icon: '🔋' },
-    { value: 'hybrid', label: 'Hybrid', icon: '⚡' },
 ] as const;
 
 /**
@@ -25,7 +25,7 @@ export default function AddVehicleModal({ visible, onClose, onAdd }: AddVehicleM
     const [make, setMake] = useState('');
     const [model, setModel] = useState('');
     const [year, setYear] = useState('');
-    const [fuelType, setFuelType] = useState<'petrol' | 'diesel' | 'electric' | 'hybrid'>('petrol');
+    const [fuelType, setFuelType] = useState<'95' | '98' | 'diesel' | 'electric'>('95');
     const [tankCapacity, setTankCapacity] = useState('');
     const [fuelConsumption, setFuelConsumption] = useState('');
     const [loading, setLoading] = useState(false);
@@ -34,7 +34,7 @@ export default function AddVehicleModal({ visible, onClose, onAdd }: AddVehicleM
         setMake('');
         setModel('');
         setYear('');
-        setFuelType('petrol');
+        setFuelType('95');
         setTankCapacity('');
         setFuelConsumption('');
     };
@@ -67,12 +67,11 @@ export default function AddVehicleModal({ visible, onClose, onAdd }: AddVehicleM
         try {
             setLoading(true);
             await onAdd({
-                make: make.trim(),
+                engineType: make.trim(), // Backend uses 'engineType' for make/brand
                 model: model.trim(),
-                year: yearNum,
                 fuelType,
-                tankCapacity: tankNum,
-                fuelConsumption: consumptionNum,
+                efficiencyLPer100Km: consumptionNum, // Backend uses 'efficiencyLPer100Km'
+                tankCapacityL: tankNum,
             });
             resetForm();
             onClose();
@@ -90,7 +89,10 @@ export default function AddVehicleModal({ visible, onClose, onAdd }: AddVehicleM
             transparent={true}
             onRequestClose={onClose}
         >
-            <View style={styles.overlay}>
+            <KeyboardAvoidingView
+                behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+                style={styles.overlay}
+            >
                 <View style={styles.modal}>
                     <View style={styles.header}>
                         <Text style={styles.title}>Add New Vehicle</Text>
@@ -196,7 +198,7 @@ export default function AddVehicleModal({ visible, onClose, onAdd }: AddVehicleM
                         </TouchableOpacity>
                     </View>
                 </View>
-            </View>
+            </KeyboardAvoidingView>
         </Modal>
     );
 }

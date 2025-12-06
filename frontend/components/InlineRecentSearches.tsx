@@ -1,8 +1,9 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet, ActivityIndicator } from 'react-native';
 import { SearchHistoryItem } from '../types/searchHistory';
 import { searchHistoryService } from '../services/searchHistoryService';
 import { useAuth } from '../contexts/AuthContext';
+import { fetchWithCircuitBreaker, isAuthError } from '../utils/errorHandling';
 
 interface InlineRecentSearchesProps {
     onUseSearch: (item: SearchHistoryItem) => void;
@@ -12,27 +13,58 @@ interface InlineRecentSearchesProps {
 /**
  * InlineRecentSearches Component
  * Displays recent searches inline below destination input
- * Similar to inspiration image - compact cards with "Use" button
+ * Now with proper error handling and circuit breaker
  */
 export default function InlineRecentSearches({ onUseSearch, limit = 3 }: InlineRecentSearchesProps) {
     const { isAuthenticated } = useAuth();
     const [searches, setSearches] = useState<SearchHistoryItem[]>([]);
-    const [loading, setLoading] = useState(true);
+    const [loading, setLoading] = useState(false);
+    const [error, setError] = useState<string | null>(null);
+    const hasLoadedRef = useRef(false); // Prevent multiple loads
 
     useEffect(() => {
-        // Only load if authenticated
-        if (isAuthenticated) {
+        // Only load once when authenticated
+        if (isAuthenticated && !hasLoadedRef.current) {
+            hasLoadedRef.current = true;
             loadRecentSearches();
+        }
+
+        // Reset when user logs out
+        if (!isAuthenticated) {
+            hasLoadedRef.current = false;
+            setSearches([]);
+            setError(null);
         }
     }, [isAuthenticated]);
 
     const loadRecentSearches = async () => {
         try {
             setLoading(true);
-            const recent = await searchHistoryService.getRecentSearches(limit);
-            setSearches(recent);
-        } catch (error) {
-            console.error('Failed to load recent searches:', error);
+            setError(null);
+
+            // Use circuit breaker to prevent infinite retries
+            const recent = await fetchWithCircuitBreaker(
+                'recent-searches',
+                () => searchHistoryService.getRecentSearches(limit),
+                {
+                    maxRetries: 1, // Only retry once
+                    initialDelay: 1000,
+                }
+            );
+
+            if (recent) {
+                setSearches(recent);
+            } else {
+                // Circuit breaker is open
+                setError('Service temporarily unavailable');
+            }
+        } catch (err: any) {
+            console.error('Failed to load recent searches:', err);
+
+            // Don't show error for auth issues (user might not be logged in)
+            if (!isAuthError(err)) {
+                setError('Failed to load recent searches');
+            }
         } finally {
             setLoading(false);
         }
@@ -55,7 +87,8 @@ export default function InlineRecentSearches({ onUseSearch, limit = 3 }: InlineR
         );
     }
 
-    if (searches.length === 0) {
+    // Don't show error state, just hide the component
+    if (error || searches.length === 0) {
         return null;
     }
 

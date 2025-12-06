@@ -17,12 +17,16 @@ import { mockVehicleConfig, mockVehicleConfigs } from '../data/mockVehicleData';
 import { vehicleService } from '../services/vehicleService';
 import { searchHistoryService } from '../services/searchHistoryService';
 import Toast from 'react-native-toast-message';
-import { useNavigation } from "@react-navigation/native";
+import { useNavigation, useRoute, RouteProp } from "@react-navigation/native";
 import { useAuth } from '../contexts/AuthContext';
 import { debounce } from '../utils/debounce';
+import { RootStackParamList } from '../types';
+
+type RouteProps = RouteProp<RootStackParamList, 'Home'>;
 
 export default function RoutePlanner() {
   const navigation = useNavigation<any>();
+  const navRoute = useRoute<RouteProps>();
   const { isAuthenticated } = useAuth();
   // UI State
   const [loading, setLoading] = useState(false);
@@ -49,6 +53,20 @@ export default function RoutePlanner() {
   const [destinationText, setDestinationText] = useState('');
   const [searchRadius, setSearchRadius] = useState(2500); // 2.5 km by default (reduced to avoid timeouts)
 
+  // Handle navigation params from search history
+  useEffect(() => {
+    if (navRoute.params) {
+      if (navRoute.params.origin) {
+        setOriginText(navRoute.params.origin);
+      }
+      if (navRoute.params.destination) {
+        setDestinationText(navRoute.params.destination);
+      }
+      // If coordinates are provided, we could auto-trigger search here
+      // For now, user needs to click search button
+    }
+  }, [navRoute.params]);
+
   // Route Data
   const [route, setRoute] = useState<RouteSegment[]>([]);
   const [distance, setDistance] = useState(0);
@@ -70,6 +88,24 @@ export default function RoutePlanner() {
 
   // Vehicle state
   const [selectedVehicle, setSelectedVehicle] = useState<Vehicle | null>(null);
+  const [fuelLevel, setFuelLevel] = useState<'full' | '3/4' | '1/2' | '1/4' | 'empty'>('full');
+
+  /**
+   * Calculate current fuel in liters based on selected level
+   */
+  const calculateCurrentFuel = useCallback((): number => {
+    if (!selectedVehicle) return 0;
+    // Default to 50L if not specified (backward compatibility)
+    const capacity = selectedVehicle.tankCapacityL || 50;
+    const multipliers = {
+      'full': 1.0,
+      '3/4': 0.75,
+      '1/2': 0.5,
+      '1/4': 0.25,
+      'empty': 0
+    };
+    return capacity * multipliers[fuelLevel];
+  }, [selectedVehicle, fuelLevel]);
 
   /**
    * Clear all previous route data
@@ -159,19 +195,29 @@ export default function RoutePlanner() {
       }
 
       // Save to search history after successful route
-      saveSearchToHistory(origin, destination);
+      saveSearchToHistory(origin, destination, displayedRoute);
 
       // Step 3: Get fuel plan with stations
       console.log('[RoutePlanner] Getting fuel plan...');
+
+      console.log({
+        fuelType: selectedVehicle?.fuelType || mockVehicleConfigs.lowFuel.fuelType,
+        consumption: selectedVehicle?.efficiencyLPer100Km || mockVehicleConfigs.lowFuel.consumption,
+        tankCapacity: Number(selectedVehicle?.tankCapacityL) || mockVehicleConfigs.lowFuel.tankCapacity,
+        currentFuel: selectedVehicle ? calculateCurrentFuel() : mockVehicleConfigs.lowFuel.currentFuel,
+        radiusMeters: searchRadius,
+      })
       try {
         const planJson = await getFuelPlan({
           geometry: displayedRoute.geometry,
-          fuelType: mockVehicleConfigs.lowFuel.fuelType,
-          consumption: mockVehicleConfigs.lowFuel.consumption,
-          tankCapacity: mockVehicleConfigs.lowFuel.tankCapacity,
-          currentFuel: mockVehicleConfigs.lowFuel.currentFuel,
+          fuelType: selectedVehicle?.fuelType || mockVehicleConfigs.lowFuel.fuelType,
+          consumption: selectedVehicle?.efficiencyLPer100Km || mockVehicleConfigs.lowFuel.consumption,
+          tankCapacity: Number(selectedVehicle?.tankCapacityL) || mockVehicleConfigs.lowFuel.tankCapacity,
+          currentFuel: selectedVehicle ? calculateCurrentFuel() : mockVehicleConfigs.lowFuel.currentFuel,
           radiusMeters: searchRadius,
         });
+
+
 
         // Check if no refueling is needed
         if (planJson.noRefuelingNeeded) {
@@ -306,10 +352,10 @@ export default function RoutePlanner() {
   };
 
   /**
-   * Save search to history after successful route planning
+   * Save search to history with route data
    */
-  const saveSearchToHistory = async (origin: any, destination: any) => {
-    if (!selectedVehicle) return;
+  const saveSearchToHistory = async (origin: any, destination: any, routeData: any) => {
+    if (!selectedVehicle || !routeData) return;
 
     try {
       await searchHistoryService.addSearchHistory({
@@ -318,10 +364,11 @@ export default function RoutePlanner() {
         originCoords: { latitude: origin.latitude, longitude: origin.longitude },
         destinationCoords: { latitude: destination.latitude, longitude: destination.longitude },
         vehicleId: selectedVehicle.id,
-        vehicleName: `${selectedVehicle.make} ${selectedVehicle.model}`,
-        distance: distance,
-        duration: duration,
+        vehicleName: `${selectedVehicle.engineType} ${selectedVehicle.model}`,
+        distance: routeData.distance / 1000, // Convert meters to km
+        duration: routeData.duration / 60, // Convert seconds to minutes
         fuelCost: 0, // TODO: Calculate actual fuel cost
+        fuelLevel: fuelLevel,
       });
     } catch (error) {
       console.error('Failed to save search history:', error);
@@ -439,6 +486,36 @@ export default function RoutePlanner() {
         onSelectVehicle={setSelectedVehicle}
         style={styles.vehicleSelector}
       />
+
+      {/* Fuel Level Selector - Show when vehicle is selected and controls visible */}
+      {selectedVehicle && controlsVisible && (
+        <View style={styles.fuelLevelContainer}>
+          <Text style={styles.fuelLabel}>Current Fuel</Text>
+          <View style={styles.fuelButtons}>
+            {(['full', '3/4', '1/2', '1/4', 'empty'] as const).map((level) => (
+              <TouchableOpacity
+                key={level}
+                style={[
+                  styles.fuelButton,
+                  fuelLevel === level && styles.fuelButtonActive
+                ]}
+                onPress={() => setFuelLevel(level)}
+              >
+                <Text style={[
+                  styles.fuelButtonText,
+                  fuelLevel === level && styles.fuelButtonTextActive
+                ]}>
+                  {level === 'full' ? 'Full' :
+                    level === 'empty' ? 'Empty' : level.toUpperCase()}
+                </Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+          <Text style={styles.fuelHint}>
+            ≈ {calculateCurrentFuel().toFixed(1)} L / {selectedVehicle.tankCapacityL || 50} L
+          </Text>
+        </View>
+      )}
 
       {/* Fullscreen Toggle Button - Only show when route is active */}
       {route.length > 0 && (
@@ -696,7 +773,7 @@ const styles = StyleSheet.create({
   },
   recentSearchesContainer: {
     position: 'absolute',
-    top: 250,
+    top: 330, // Pushed down to avoid fuel selector
     left: 20,
     right: 20,
     zIndex: 102,
@@ -782,7 +859,7 @@ const styles = StyleSheet.create({
   },
   infoBox: {
     position: 'absolute',
-    top: 320,
+    top: 330, // Pushed down to align with search results start
     right: 20,
     backgroundColor: 'rgba(50, 50, 50, 0.9)',
     borderRadius: 25,
@@ -879,7 +956,7 @@ const styles = StyleSheet.create({
   },
   guestBanner: {
     position: 'absolute',
-    top: 250,
+    top: 330, // Pushed down to match recent searches
     left: 20,
     right: 20,
     backgroundColor: 'rgba(255, 107, 53, 0.95)',
@@ -928,5 +1005,60 @@ const styles = StyleSheet.create({
     color: '#fff',
     fontSize: 16,
     fontWeight: 'bold',
+  },
+  fuelLevelContainer: {
+    position: 'absolute',
+    top: 240, // Moved up to sit below destination input (170 + 50 + 20)
+    left: 20,
+    right: 20,
+    backgroundColor: 'rgba(50, 50, 50, 0.95)',
+    borderRadius: 16,
+    padding: 12,
+    zIndex: 100,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.3,
+    shadowRadius: 4,
+    elevation: 8,
+  },
+  fuelLabel: {
+    color: '#ccc',
+    fontSize: 12,
+    marginBottom: 8,
+    textAlign: 'center',
+    fontWeight: '600',
+  },
+  fuelButtons: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    gap: 6,
+    marginBottom: 6,
+  },
+  fuelButton: {
+    flex: 1,
+    paddingVertical: 8,
+    paddingHorizontal: 2,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.2)',
+    backgroundColor: 'rgba(255,255,255,0.05)',
+    alignItems: 'center',
+  },
+  fuelButtonActive: {
+    borderColor: '#FF6B35',
+    backgroundColor: 'rgba(255, 107, 53, 0.15)',
+  },
+  fuelButtonText: {
+    fontSize: 10,
+    fontWeight: '600',
+    color: '#aaa',
+  },
+  fuelButtonTextActive: {
+    color: '#FF6B35',
+  },
+  fuelHint: {
+    fontSize: 11,
+    color: '#888',
+    textAlign: 'center',
   },
 });

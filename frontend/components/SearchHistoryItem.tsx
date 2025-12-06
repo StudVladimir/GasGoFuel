@@ -43,14 +43,35 @@ export default function SearchHistoryItemComponent({ item, onUse, onDelete }: Se
                     </Text>
                     <View style={styles.details}>
                         <Text style={styles.vehicle}>{item.vehicleName}</Text>
-                        <Text style={styles.separator}>•</Text>
-                        <Text style={styles.stats}>
-                            {item.distance.toFixed(1)} km • {Math.round(item.duration)} min
-                        </Text>
+                        {(item.distance != null || item.duration != null) && (
+                            <>
+                                <Text style={styles.separator}>•</Text>
+                                <Text style={styles.stats}>
+                                    {item.distance != null && `${Number(item.distance).toFixed(1)} km`}
+                                    {item.distance != null && item.duration != null && ' • '}
+                                    {item.duration != null && `${Math.round(item.duration)} min`}
+                                </Text>
+                            </>
+                        )}
                     </View>
                     <View style={styles.meta}>
-                        <Text style={styles.cost}>€{item.fuelCost.toFixed(2)}</Text>
-                        <Text style={styles.separator}>•</Text>
+                        {item.fuelCost != null && (
+                            <>
+                                <Text style={styles.cost}>€{item.fuelCost.toFixed(2)}</Text>
+                                <Text style={styles.separator}>•</Text>
+                                <Text style={styles.separator}>•</Text>
+                            </>
+                        )}
+                        {item.fuelLevel && (
+                            <>
+                                <Text style={styles.fuelLevel}>
+                                    Fuel: {item.fuelLevel === 'full' ? 'Full' :
+                                        item.fuelLevel === 'empty' ? 'Empty' :
+                                            item.fuelLevel.toUpperCase()}
+                                </Text>
+                                <Text style={styles.separator}>•</Text>
+                            </>
+                        )}
                         <Text style={styles.time}>{getRelativeTime(item.createdAt)}</Text>
                     </View>
                 </View>
@@ -125,6 +146,11 @@ const styles = StyleSheet.create({
     time: {
         fontSize: 12,
         color: '#999',
+    },
+    fuelLevel: {
+        fontSize: 12,
+        color: '#FF6B35',
+        fontWeight: '500',
     },
     actions: {
         flexDirection: 'row',

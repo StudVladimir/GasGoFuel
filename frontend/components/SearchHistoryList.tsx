@@ -1,8 +1,9 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { View, Text, FlatList, StyleSheet, ActivityIndicator, Alert } from 'react-native';
 import SearchHistoryItemComponent from './SearchHistoryItem';
 import { SearchHistoryItem } from '../types/searchHistory';
 import { searchHistoryService } from '../services/searchHistoryService';
+import { fetchWithCircuitBreaker, isAuthError } from '../utils/errorHandling';
 
 interface SearchHistoryListProps {
     onUseSearch: (item: SearchHistoryItem) => void;
@@ -21,9 +22,13 @@ export default function SearchHistoryList({ onUseSearch, limit = 10 }: SearchHis
     const [loadingMore, setLoadingMore] = useState(false);
     const [page, setPage] = useState(1);
     const [hasMore, setHasMore] = useState(true);
+    const hasLoadedRef = useRef(false); // Prevent multiple loads
 
     useEffect(() => {
-        loadHistory(1);
+        if (!hasLoadedRef.current) {
+            hasLoadedRef.current = true;
+            loadHistory(1);
+        }
     }, []);
 
     const loadHistory = async (pageNum: number, isRefresh: boolean = false) => {
@@ -34,19 +39,29 @@ export default function SearchHistoryList({ onUseSearch, limit = 10 }: SearchHis
         }
 
         try {
-            const response = await searchHistoryService.getSearchHistory(pageNum, limit);
+            const response = await fetchWithCircuitBreaker(
+                'search-history',
+                () => searchHistoryService.getSearchHistory(pageNum, limit),
+                { maxRetries: 0 }, // No retries - fail fast
+                isRefresh // Bypass circuit breaker on manual refresh
+            );
 
-            if (pageNum === 1) {
-                setHistory(response.data);
-            } else {
-                setHistory(prev => [...prev, ...response.data]);
+            if (response) {
+                if (pageNum === 1) {
+                    setHistory(response.data);
+                } else {
+                    setHistory(prev => [...prev, ...response.data]);
+                }
+
+                setHasMore(response.pagination.hasMore);
+                setPage(pageNum);
             }
-
-            setHasMore(response.pagination.hasMore);
-            setPage(pageNum);
-        } catch (error) {
+        } catch (error: any) {
             console.error('Failed to load search history:', error);
-            Alert.alert('Error', 'Failed to load search history');
+
+            if (!isAuthError(error)) {
+                Alert.alert('Error', 'Failed to load search history');
+            }
         } finally {
             setLoading(false);
             setRefreshing(false);
