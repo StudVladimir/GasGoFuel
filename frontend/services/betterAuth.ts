@@ -5,6 +5,12 @@ import { config } from '../config';
 
 export const authClient = createAuthClient({
   baseURL: config.baseUrl + "/api/auth/",
+  credentials: "include",
+  fetchOptions: {
+    headers: {
+      Origin: "https://fueltrip.mobile", // <-- IMPORTANT
+    }
+  },
 
   plugins: [
     expoClient({

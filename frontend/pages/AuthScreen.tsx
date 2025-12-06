@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import {
   View,
   Text,
@@ -6,18 +6,18 @@ import {
   TouchableOpacity,
   Alert,
 } from "react-native";
-import { useNavigation } from "@react-navigation/native";
+import { useNavigation, useFocusEffect } from "@react-navigation/native";
 import { StackNavigationProp } from "@react-navigation/stack";
 import { globalStyles } from "../styles/global";
-import { loginService, signupService } from "../services/authService";
+import { useAuth } from "../contexts/AuthContext";
 import { RootStackParamList } from "../types";
 
 type AuthNav = StackNavigationProp<RootStackParamList, "Authentication">;
 
 const AuthScreen = () => {
   const navigation = useNavigation<AuthNav>();
+  const { login, signup, isLoading } = useAuth();
   const [isLogin, setIsLogin] = useState(true);
-  const [isLoading, setIsLoading] = useState(false);
   const [formData, setFormData] = useState({
     name: "",
     email: "",
@@ -28,22 +28,38 @@ const AuthScreen = () => {
     setFormData((prev) => ({ ...prev, [key]: value }));
   };
 
-  const handleSubmit = async () => {
-    setIsLoading(true);
+  // Clear form state when modal is dismissed or unmounted
+  useFocusEffect(
+    React.useCallback(() => {
+      return () => {
+        // Cleanup when screen loses focus (dismissed)
+        setFormData({ name: "", email: "", password: "" });
+      };
+    }, [])
+  );
 
+  // Cleanup on unmount
+  useEffect(() => {
+    return () => {
+      setFormData({ name: "", email: "", password: "" });
+    };
+  }, []);
+
+  const handleSubmit = async () => {
     try {
       if (isLogin) {
-        await loginService(formData.email, formData.password);
+        await login(formData.email, formData.password);
       } else {
-        await signupService(formData.name, formData.email, formData.password);
-        await loginService(formData.email, formData.password);
+        await signup(formData.name, formData.email, formData.password);
       }
 
-      navigation.navigate("Home");
+      // Clear form state
+      setFormData({ name: "", email: "", password: "" });
+
+      // Go back to close modal
+      navigation.goBack();
     } catch (error: any) {
       Alert.alert("Authentication Error", error.message);
-    } finally {
-      setIsLoading(false);
     }
   };
 
@@ -103,6 +119,10 @@ const AuthScreen = () => {
         placeholder="Enter your email"
         value={formData.email}
         onChangeText={(text) => handleChange("email", text)}
+        keyboardType="email-address"
+        autoCapitalize="none"
+        autoComplete="email"
+        autoCorrect={false}
       />
       <TextInput
         style={globalStyles.input}
@@ -129,7 +149,10 @@ const AuthScreen = () => {
         <Text style={globalStyles.googleText}>🌐 Continue with Google</Text>
       </TouchableOpacity> */}
 
-      <TouchableOpacity onPress={() => navigation.navigate("Home")}>
+      <TouchableOpacity onPress={() => {
+        setFormData({ name: "", email: "", password: "" });
+        navigation.goBack();
+      }}>
         <Text style={globalStyles.skipText}>Skip for now!</Text>
       </TouchableOpacity>
     </View>

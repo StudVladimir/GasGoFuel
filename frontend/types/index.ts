@@ -12,7 +12,7 @@ export interface GeocodeResult {
 }
 
 // Route segment
-export interface RouteSegment extends Coordinates {}
+export interface RouteSegment extends Coordinates { }
 
 // Station data
 export interface Station {
@@ -97,7 +97,12 @@ export interface DirectionsResponse {
 }
 
 export type RootStackParamList = {
+  Home: {
+    origin?: string;
+    destination?: string;
+    vehicleId?: string;
+  } | undefined;
   Authentication: undefined;
-  Home: undefined;
   Profile: undefined;
+  SearchHistory: undefined;
 };

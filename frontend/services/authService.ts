@@ -17,7 +17,7 @@ export const signupService = async (name: string, email: string, password: strin
 
   if (response.error) {
     console.error(response.error);
-    
+
     throw new Error(response.error?.message || "Signup failed");
   }
 
