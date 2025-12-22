@@ -7,14 +7,18 @@
     "moduleResolution": "node",
     "rootDir": ".",
     "outDir": "dist",
-
     "esModuleInterop": true,
     "resolveJsonModule": true,
-
     "strict": true,
     "skipLibCheck": true,
     "forceConsistentCasingInFileNames": true
   },
-  "include": ["**/*.ts", "**/*.js"],
-  "exclude": ["node_modules", "dist"]
+  "include": [
+    "**/*.ts",
+    "**/*.js"
+  ],
+  "exclude": [
+    "node_modules",
+    "dist"
+  ]
 }

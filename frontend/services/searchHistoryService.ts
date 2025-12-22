@@ -29,6 +29,19 @@ class SearchHistoryService {
         page: number = 1,
         limit: number = 10
     ): Promise<SearchHistoryResponse> {
+        const session = await authClient.getSession();
+        if (!session) {
+            return {
+                data: [],
+                pagination: {
+                    page,
+                    limit,
+                    total: 0,
+                    hasMore: false,
+                },
+            };
+        }
+
         try {
             const offset = (page - 1) * limit;
             const response = await fetch(
@@ -68,6 +81,17 @@ class SearchHistoryService {
     async addSearchHistory(
         item: Omit<SearchHistoryItem, 'id' | 'userId' | 'createdAt'>
     ): Promise<SearchHistoryItem> {
+        const session = await authClient.getSession();
+        if (!session) {
+            // Return a dummy item effectively ignoring the save
+            return {
+                ...item,
+                id: 'guest_skipped',
+                userId: 'guest',
+                createdAt: new Date().toISOString(),
+            } as SearchHistoryItem;
+        }
+
         try {
             const response = await fetch(`${API_URL}/search-history`, {
                 method: 'POST',

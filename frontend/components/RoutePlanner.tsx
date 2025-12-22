@@ -355,7 +355,8 @@ export default function RoutePlanner() {
    * Save search to history with route data
    */
   const saveSearchToHistory = async (origin: any, destination: any, routeData: any) => {
-    if (!selectedVehicle || !routeData) return;
+    // strict check: only save history if user is authenticated (using hook source of truth)
+    if (!isAuthenticated || !selectedVehicle || !routeData) return;
 
     try {
       await searchHistoryService.addSearchHistory({
